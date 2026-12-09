@@ -41,7 +41,7 @@ public class NotesPureTest {
     }
 
     @Test public void likeEscape() {
-        assertEquals("50\% הנחה\_\\\\", NoteStore.likeEscape("50% הנחה_\\"));
+        assertEquals("50\\% הנחה\\_\\\\", NoteStore.likeEscape("50% הנחה_\\"));
     }
 
     @Test public void around() {

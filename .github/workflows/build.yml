@@ -77,8 +77,10 @@ jobs:
           name: ozer-notes
           path: app/build/outputs/apk/debug/*.apk
 
+      # פרסום Release רק בהפעלה ידנית (workflow_dispatch) ורק אחרי אישור מפורש של המשתמש.
+      # push רגיל: בנייה ובדיקות בלבד, וה-APK נשמר כ-artifact.
       - name: Publish to GitHub Release
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

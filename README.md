@@ -23,4 +23,4 @@
 | | מקש ימני | מחיקת תו (בתחילת הטקסט - יציאה) |
 
 ## בנייה
-רק ב-GitHub Actions: כל push ל-main מפרסם Release `v1.N` עם `ozer-notes.apk`. הקוד ב-Java, בלי AndroidX, והממשק נבנה בקוד.
+רק ב-GitHub Actions: כל push ל-main בונה ובודק; גרסה (Release `v1.N` עם `ozer-notes.apk`) מתפרסמת רק בהפעלה ידנית. הקוד ב-Java, בלי AndroidX, והממשק נבנה בקוד.

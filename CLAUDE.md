@@ -13,7 +13,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## בנייה
 - רק ב-GitHub Actions (`.github/workflows/build.yml`). לא לבנות מקומית ולא להוריד SDK/JDK/Gradle. job `test` (`gradle testDebugUnitTest`, JUnit 4 ב-`app/src/test`) ואחריו `app` (`gradle assembleDebug`).
-- כל push ל-main מפרסם Release `v1.N` (N = מספר תגיות `v1.*` קיימות; v1.0 הראשונה). `versionName` זהה, `versionCode` = מספר הריצה. ה-APK נקרא תמיד `ozer-notes.apk` (= `rootProject.name`) - העדכון מתוך האפליקציה מחפש קובץ `.apk` ב-Release האחרון.
+- **אסור לפרסם Release בלי אישור מפורש של המשתמש.** push ל-main = בנייה ובדיקות בלבד, וה-APK נשמר כ-artifact (`ozer-notes`). Release נוצר רק בהפעלה ידנית (`workflow_dispatch`), ולא מפעילים אותה בלי אישור. ה-Release יהיה `v1.N` (N = מספר תגיות `v1.*` קיימות; v1.0 הראשונה). `versionName` זהה, `versionCode` = מספר הריצה. ה-APK נקרא תמיד `ozer-notes.apk` (= `rootProject.name`) - העדכון מתוך האפליקציה מחפש קובץ `.apk` ב-Release האחרון.
 - AGP 8.9.1, Gradle 8.11.1 (בלי wrapper). חתימה תמיד ב-`app/debug.keystore` של העוזר (משותף לכל המשפחה: עדכון מעל גרסה קודמת והרשאת ה-signature של ממשק החיבור).
 - לעקוב: `gh run list -L 1`, `gh run view <id> --log-failed`. NetFree מנתק לפעמים - לנסות שוב.
 - `unitTests.returnDefaultValues = true`: מחלקות אנדרואיד (כולל org.json) הן סטאבים - לבדוק רק פונקציות טהורות. JSON נכתב ונקרא במחלקה `Json` שלנו.
