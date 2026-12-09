@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- גיבוי וייצוא לתיקייה המשותפת Ozer (עד אנדרואיד 10; אחר כך - התיקייה הפרטית) -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+    <!-- עדכון גרסה מתוך האפליקציה (הפעולה היחידה שמשתמשת ברשת) -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <!-- מכשירי מקשים בלי מסך מגע -->
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+
+    <application
+        android:label="פנקס"
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="true"
+        android:supportsRtl="true"
+        android:enableOnBackInvokedCallback="false"
+        android:theme="@style/AppLight">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".EditorActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+
+        <!-- שיתוף טקסט מאפליקציות אחרות ("שתף לפנקס"): מעביר לעורך רק את הטקסט, כך שמבחוץ אי אפשר לפתוח פתק קיים -->
+        <activity
+            android:name=".ShareActivity"
+            android:exported="true"
+            android:label="פתק חדש בפנקס"
+            android:icon="@mipmap/ic_launcher"
+            android:theme="@android:style/Theme.NoDisplay"
+            android:excludeFromRecents="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <activity android:name=".SearchActivity" android:exported="false" android:windowSoftInputMode="adjustResize|stateVisible" />
+        <activity android:name=".SettingsActivity" android:exported="false" />
+        <activity android:name=".KeyTestActivity" android:exported="false" />
+
+        <!-- מגיש את קובץ העדכון למתקין (אנדרואיד 7+) -->
+        <provider
+            android:name=".Updater$ApkProvider"
+            android:authorities="il.ozerishi.notes.apk"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+</manifest>

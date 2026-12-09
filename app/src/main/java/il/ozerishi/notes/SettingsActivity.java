@@ -1,0 +1,171 @@
+package il.ozerishi.notes;
+
+import android.content.Intent;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+/** הגדרות: שורות שעוברים ביניהן בחצים, ואישור משנה את הערך. */
+public final class SettingsActivity extends BaseActivity {
+    private LinearLayout list;
+    private int focusIndex;
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        ScrollView sv = new ScrollView(this);
+        list = ui.column();
+        list.setPadding(0, 0, 0, ui.dp(12));
+        sv.addView(list);
+        setScreen("הגדרות", sv);
+        softkeys.set("", "שינוי", "חזרה");
+        build();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        build();
+    }
+
+    @Override void onSoftLeft() {
+    }
+
+    interface Pick {
+        void onPick(int i);
+    }
+
+    private TextView section(String s) {
+        TextView t = ui.section(s);
+        list.addView(t);
+        return t;
+    }
+
+    /** שורה עם תווית וערך; לחיצה מפעילה את הפעולה. */
+    private View row(String label, String value, final Runnable action) {
+        final LinearLayout r = ui.column();
+        r.setFocusable(true);
+        r.setClickable(true);
+        r.setBackgroundDrawable(ui.ghost(14));
+        r.setPadding(ui.dp(18), ui.dp(10), ui.dp(18), ui.dp(10));
+        r.setMinimumHeight(ui.dp(52));
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.addView(ui.text(label, 16, ui.onSurface, false));
+        if (value != null && value.length() > 0) r.addView(ui.text(value, 13, ui.primary, false));
+        r.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                focusIndex = list.indexOfChild(r);
+                action.run();
+            }
+        });
+        LinearLayout.LayoutParams p = Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        p.setMargins(ui.dp(6), 0, ui.dp(6), 0);
+        list.addView(r, p);
+        return r;
+    }
+
+    private void choice(final String label, final String[] names, final int current, final Pick pick) {
+        row(label, names[Math.max(0, Math.min(names.length - 1, current))], new Runnable() {
+            @Override public void run() {
+                ui.choose(label, names, current, new Ui.OnChoose() {
+                    @Override public void onChoose(int i) {
+                        pick.onPick(i);
+                        build();
+                    }
+                });
+            }
+        });
+    }
+
+    private void toggle(String label, boolean on, final Pick pick) {
+        row(label, on ? "פועל" : "כבוי", new Runnable() {
+            @Override public void run() {
+                pick.onPick(0);
+                build();
+            }
+        });
+    }
+
+    private void restyle() {
+        BaseActivity.styleVersion++;
+        recreate();
+    }
+
+    /** בונה את הרשימה מחדש (אחרי כל שינוי), ושומר על המיקוד באותה שורה. */
+    void build() {
+        list.removeAllViews();
+
+        section("תצוגה");
+        choice("גודל הטקסט בממשק", Prefs.SIZE_NAMES, Prefs.textSize(this), new Pick() {
+            @Override public void onPick(int i) { Prefs.setTextSize(SettingsActivity.this, i); restyle(); }
+        });
+        choice("גודל הטקסט בעורך", Prefs.SIZE_NAMES, Prefs.editorSize(this), new Pick() {
+            @Override public void onPick(int i) { Prefs.setEditorSize(SettingsActivity.this, i); }
+        });
+        choice("ערכת צבע", Ui.PALETTE_NAMES, Prefs.palette(this), new Pick() {
+            @Override public void onPick(int i) { Prefs.setPalette(SettingsActivity.this, i); restyle(); }
+        });
+        choice("בהיר או כהה", Prefs.MODE_NAMES, Prefs.mode(this), new Pick() {
+            @Override public void onPick(int i) { Prefs.setMode(SettingsActivity.this, i); restyle(); }
+        });
+        choice("מיון הפתקים", Prefs.SORT_NAMES, Prefs.sort(this), new Pick() {
+            @Override public void onPick(int i) { Prefs.setSort(SettingsActivity.this, i); }
+        });
+        toggle("מספרים ליד הפריטים (קפיצה במקשי 1-9)", Prefs.numbers(this), new Pick() {
+            @Override public void onPick(int i) { Prefs.setNumbers(SettingsActivity.this, !Prefs.numbers(SettingsActivity.this)); }
+        });
+        toggle("תאריך עברי", Prefs.hebDate(this), new Pick() {
+            @Override public void onPick(int i) { Prefs.setHebDate(SettingsActivity.this, !Prefs.hebDate(SettingsActivity.this)); }
+        });
+
+        section("עריכה");
+        choice("מקש חזרה בעורך", new String[]{"שמירה אוטומטית", "לשאול אם לשמור"}, Prefs.askOnExit(this) ? 1 : 0, new Pick() {
+            @Override public void onPick(int i) { Prefs.setAskOnExit(SettingsActivity.this, i == 1); }
+        });
+        choice("פתקים בסל המחזור נמחקים אחרי", Prefs.TRASH_NAMES, Prefs.trashKeep(this), new Pick() {
+            @Override public void onPick(int i) { Prefs.setTrashKeep(SettingsActivity.this, i); }
+        });
+
+        addMoreSections();
+
+        section("כללי");
+        row("בדיקת מקשים", "מציג את הקוד של כל מקש שנלחץ", new Runnable() {
+            @Override public void run() { startActivity(new Intent(SettingsActivity.this, KeyTestActivity.class)); }
+        });
+        row("עדכון גרסה", "הגרסה המותקנת: " + Updater.current(this), new Runnable() {
+            @Override public void run() { Updater.manualCheck(SettingsActivity.this, ui); }
+        });
+        toggle("בדיקת עדכונים אוטומטית (כשיש רשת)", Prefs.autoUpdate(this), new Pick() {
+            @Override public void onPick(int i) { Prefs.setAutoUpdate(SettingsActivity.this, !Prefs.autoUpdate(SettingsActivity.this)); }
+        });
+        row("אודות", null, new Runnable() {
+            @Override public void run() { about(); }
+        });
+
+        View f = focusIndex > 0 && focusIndex < list.getChildCount() ? list.getChildAt(focusIndex) : null;
+        if (f == null || !f.isFocusable()) {
+            for (int i = 0; i < list.getChildCount(); i++) {
+                if (list.getChildAt(i).isFocusable()) {
+                    f = list.getChildAt(i);
+                    break;
+                }
+            }
+        }
+        if (f != null) f.requestFocus();
+    }
+
+    /** מקטעים שנוספים בשלבים הבאים (גיבוי, ייבוא, האפליקציה המקורית). */
+    private void addMoreSections() {
+    }
+
+    private void about() {
+        ui.message("פנקס " + Updater.current(this),
+                "אפליקציית פתקים בעברית למכשירי מקשים (Qin 1S+ ודומיו) ולאנדרואיד חדש, מהמשפחה של \"עוזר אישי\".\n\n"
+                        + "עובדת לבד, בלי רשת ובלי העוזר. כשהעוזר מותקן - אפשר לרשום, לקרוא ולמחוק פתקים בקול.\n\n"
+                        + "מקשים ברשימה: ✱ פתק חדש, # חיפוש, 1-9 קפיצה לפריט, 0 האחרון, אישור ארוך - פעולות, מחיקה - לסל.\n"
+                        + "בעורך: אישור - שמירה, חזרה - שמירה ויציאה, מקש ימני - מחיקת תו.\n\n"
+                        + "קוד פתוח: github.com/YairDaniel11/ozer-notes-android");
+    }
+}

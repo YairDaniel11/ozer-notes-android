@@ -1,0 +1,36 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+# פנקס
+
+אפליקציית פתקים בעברית, אופליין, מאנדרואיד 4.4 עד 16 (Java, minSdk 19, compileSdk/targetSdk 36, בלי AndroidX, ממשק נבנה בקוד, RTL). מכשיר יעד: Xiaomi/Duoqin Qin 1S+ (מקשים, 2 ליבות, 512MB RAM). מחליפה את NoteBook המקורי (`com.sprd.note`) ושייכת למשפחת "עוזר אישי" (`YairDaniel11/ozer-ishi-android`). מסמך-האם של המשפחה: `docs/ecosystem.md` במאגר העוזר (פרקים 0-2 ו-4). כל התקשורת עם המשתמש - בעברית בלבד; הערות בקוד בעברית.
+
+## עקרונות
+- עובדת לגמרי לבד: בלי העוזר, בלי רשת (רק עדכון גרסה) ובלי root. שום כפתור לא תלוי בעוזר: הכתבה מופיעה רק כשמישהו עונה ל-`RECOGNIZE_SPEECH`.
+- NoteBook המקורי קנייני (SPRD): כותבים מאפס. הקוד המפוענח משמש רק להבנת התנהגות ונתונים, ולא נכנס למאגר.
+- קוד משותף מועתק ולא ספרייה: `Ui`, `Files`, `Updater`, `HebDate` (+`HebDateTest`) - מ-ozer-ishi-android, commit 9f4977b (הערה בראש כל קובץ). תיקון באחד - לבדוק בעוזר ובשאר האפליקציות הנלוות. שינויים מקומיים: `Ui.danger` (מיקוד על "ביטול"), `Ui.choose` עם selected < 0 = תפריט בלי עיגולים; `Files` מקוצר; `Updater` מול המאגר הזה ו-authority `il.ozerishi.notes.apk`.
+
+## בנייה
+- רק ב-GitHub Actions (`.github/workflows/build.yml`). לא לבנות מקומית ולא להוריד SDK/JDK/Gradle. job `test` (`gradle testDebugUnitTest`, JUnit 4 ב-`app/src/test`) ואחריו `app` (`gradle assembleDebug`).
+- כל push ל-main מפרסם Release `v1.N` (N = מספר תגיות `v1.*` קיימות; v1.0 הראשונה). `versionName` זהה, `versionCode` = מספר הריצה. ה-APK נקרא תמיד `ozer-notes.apk` (= `rootProject.name`) - העדכון מתוך האפליקציה מחפש קובץ `.apk` ב-Release האחרון.
+- AGP 8.9.1, Gradle 8.11.1 (בלי wrapper). חתימה תמיד ב-`app/debug.keystore` של העוזר (משותף לכל המשפחה: עדכון מעל גרסה קודמת והרשאת ה-signature של ממשק החיבור).
+- לעקוב: `gh run list -L 1`, `gh run view <id> --log-failed`. NetFree מנתק לפעמים - לנסות שוב.
+- `unitTests.returnDefaultValues = true`: מחלקות אנדרואיד (כולל org.json) הן סטאבים - לבדוק רק פונקציות טהורות. JSON נכתב ונקרא במחלקה `Json` שלנו.
+- כל API חדש מ-19 - לבדוק ולשמור ב-`Build.VERSION.SDK_INT`. SQLite ב-4.4 הוא 3.7.11: אין `instr()`, אין `WITHOUT ROWID`, אין CTE רקורסיבי.
+
+## ארכיטקטורה
+- `NoteStore` - שכבת הגישה היחידה ל-`notes.db` (סינגלטון, מתודות `synchronized`, בלי WAL - כל הגישה בתהליך אחד). טבלאות `notes` (`_id, uid, folder, title, body, created, updated, pinned, color, remind_at, deleted_at, source, chk_done, chk_total`) ו-`folders` (`_id, uid, name, created, deleted_at`). `folder` = uid של התיקייה, "" = שורש. זמנים במילישניות; `remind_at`/`deleted_at` = 0 פירושו "אין". `updated` משתנה רק כשהכותרת או הגוף משתנים. שינוי סכמה - שלב נוסף ב-`onUpgrade`, לעולם לא מחיקה. מאזינים (`addListener`) מקבלים הודעה ב-main thread אחרי כל כתיבה (גם מממשק החיבור).
+- סל מחזור: `deleted_at`. מחיקת תיקייה מסמנת אותה ואת פתקיה באותו זמן; שחזור התיקייה מחזיר רק את מה שנמחק איתה. פתק ששוחזר לתיקייה שבסל מחזיר את התיקייה (ריקה). ניקוי אוטומטי בפתיחה (`Startup`, לפי `Prefs.trashKeep`).
+- מגבלות ב-`Limits` (10,000 תווים, 2,000 פתקים פעילים, 100 תיקיות); חריגה = `Limits.Exceeded` עם הודעה בעברית.
+- רשימות סימון (`Checklist`): שורה שמתחילה ב-`[ ] ` / `[x] ` (בקריאה גם ☐/☑/☒). הספירה נשמרת ב-`chk_done/chk_total` בכל שמירה.
+- מסכים: `BaseActivity` (ערכת נושא, כותרת, `Softkeys`, ותרגום מקשים במקום אחד: SOFT_LEFT/MENU = `onSoftLeft`, SOFT_RIGHT = `onSoftRightKey`, אמצע = `onSoftCenter`); `MainActivity` (שורש / תיקייה `EXTRA_FOLDER` / סל `EXTRA_TRASH`, ListView עם selector של `Ui.ghost`, בחירה מרובה); `EditorActivity` (לא מיוצא); `SearchActivity`; `SettingsActivity`; `KeyTestActivity`; `ShareActivity` (מיוצא, מעביר רק טקסט לעורך).
+- מפת מקשים ברשימה: חצים עם מעבר מקצה לקצה, אישור = פתיחה, אישור ארוך = תפריט פריט, 1-9 = קפיצה (ארוך = פתיחה), 0 = אחרון, ✱ = פתק חדש (בבחירה: סימון הכול), # = חיפוש, מחיקה = לסל באישור. בעורך: אישור = שמירה, חזרה = שמירה ויציאה (`Prefs.askOnExit` = שאלה), ימני = מחיקת תו / יציאה בתחילת הטקסט.
+- טיוטה (`Drafts`): `files/drafts/current.txt`, אחרי 5 שניות בלי הקלדה וב-`onPause`; נמחקת בשמירה; בפתיחה הבאה מוצע שחזור. הטקסט בשדות חוזר גם אחרי סגירה על ידי המערכת (id קבוע לשדות).
+- `BaseActivity.styleVersion` - שינוי עיצוב בהגדרות בונה מחדש כל מסך כשהוא חוזר לקדמה.
+
+## מלכודות
+- `nextFocusLeft/Right` פיזיים ולא מתהפכים ב-RTL. סרגל המקשים LTR בכוונה (מקש שמאלי = תווית שמאלית).
+- `setBackgroundDrawable` מאפס padding - להגדיר אחרי.
+- `Ui.confirm` מפעיל את onNo גם בביטול (חזרה) - לפעולה הרסנית להשתמש ב-`Ui.danger` או ב-`choose`.
+- קבצים שלא נכנסים למאגר: `.claude/`.

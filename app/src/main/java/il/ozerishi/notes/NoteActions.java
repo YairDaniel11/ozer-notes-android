@@ -1,0 +1,110 @@
+package il.ozerishi.notes;
+
+import android.content.Intent;
+
+import java.util.List;
+
+/** פעולות על פתק שמשותפות לרשימה ולעורך: כותרת, הצמדה, תיקייה, שיתוף ומחיקה. */
+final class NoteActions {
+    private NoteActions() {}
+
+    interface FolderChosen {
+        void onFolder(String uid);
+    }
+
+    /** הפתק עם הגוף המלא (ברשימה הגוף מקוצר). */
+    static Note full(BaseActivity a, Note n) {
+        Note f = NoteStore.get(a).byUid(n.uid);
+        return f != null ? f : n;
+    }
+
+    /** תפריט הפריט ברשימה. */
+    static void forList(final MainActivity a, final Note n, Actions x) {
+        final NoteStore store = NoteStore.get(a);
+        x.add("פתיחה", new Runnable() { @Override public void run() { a.openNote(n.uid, -1); } });
+        x.add("שינוי כותרת", new Runnable() { @Override public void run() { rename(a, n, null); } });
+        x.add(n.pinned ? "ביטול הצמדה" : "הצמדה לראש הרשימה", new Runnable() {
+            @Override public void run() { store.setPinned(n.uid, !n.pinned); }
+        });
+        x.add("העברה לתיקייה", new Runnable() {
+            @Override public void run() {
+                chooseFolder(a, new FolderChosen() {
+                    @Override public void onFolder(String uid) {
+                        store.move(n.uid, uid);
+                        a.toast("הועבר");
+                    }
+                });
+            }
+        });
+        x.add("שיתוף", new Runnable() { @Override public void run() { share(a, full(a, n)); } });
+        x.add("מחיקה", new Runnable() { @Override public void run() { delete(a, n, null); } });
+    }
+
+    static void rename(final BaseActivity a, final Note n, final Runnable after) {
+        a.ui.input("כותרת הפתק", n.title, new Ui.OnText() {
+            @Override public void onText(String t) {
+                Note f = full(a, n);
+                f.title = t;
+                try {
+                    NoteStore.get(a).save(f);
+                    n.title = t;
+                    if (after != null) after.run();
+                } catch (Limits.Exceeded e) {
+                    a.ui.message("שינוי כותרת", e.getMessage());
+                }
+            }
+        });
+    }
+
+    static void share(BaseActivity a, Note n) {
+        Intent i = new Intent(Intent.ACTION_SEND);
+        i.setType("text/plain");
+        i.putExtra(Intent.EXTRA_TEXT, n.fullText());
+        if (n.title != null && n.title.trim().length() > 0) i.putExtra(Intent.EXTRA_SUBJECT, n.title.trim());
+        try {
+            a.startActivity(Intent.createChooser(i, "שיתוף הפתק"));
+        } catch (Throwable t) {
+            a.toast("אין אפליקציה לשיתוף");
+        }
+    }
+
+    static void delete(final BaseActivity a, final Note n, final Runnable after) {
+        a.ui.danger("מחיקת פתק", "\"" + n.displayTitle() + "\" יועבר לסל המחזור. אפשר לשחזר משם.", "מחיקה", new Runnable() {
+            @Override public void run() {
+                NoteStore.get(a).trash(n.uid);
+                a.toast("הועבר לסל");
+                if (after != null) after.run();
+            }
+        });
+    }
+
+    /** בחירת תיקייה (או השורש, או תיקייה חדשה). */
+    static void chooseFolder(final BaseActivity a, final FolderChosen cb) {
+        final List<Folder> fs = NoteStore.get(a).folders();
+        String[] items = new String[fs.size() + 2];
+        items[0] = "בלי תיקייה (ראשי)";
+        for (int i = 0; i < fs.size(); i++) items[i + 1] = fs.get(i).name;
+        items[items.length - 1] = "+ תיקייה חדשה";
+        a.ui.choose("העברה לתיקייה", items, -1, new Ui.OnChoose() {
+            @Override public void onChoose(int i) {
+                if (i == 0) cb.onFolder("");
+                else if (i <= fs.size()) cb.onFolder(fs.get(i - 1).uid);
+                else newFolder(a, cb);
+            }
+        });
+    }
+
+    static void newFolder(final BaseActivity a, final FolderChosen then) {
+        a.ui.input("שם התיקייה", "", new Ui.OnText() {
+            @Override public void onText(String name) {
+                if (name.length() == 0) return;
+                try {
+                    Folder f = NoteStore.get(a).createFolder(name);
+                    if (then != null) then.onFolder(f.uid);
+                } catch (Limits.Exceeded e) {
+                    a.ui.message("תיקייה חדשה", e.getMessage());
+                }
+            }
+        });
+    }
+}
