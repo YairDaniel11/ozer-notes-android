@@ -144,7 +144,9 @@ public class HebDateTest {
     };
 
     static long rd(String iso) {
-        return ParashaTest.rd(iso);
+        // בעוזר: ParashaTest.rd (לא הועתק לכאן)
+        String[] p = iso.split("-");
+        return HebDate.fixedFromGregorian(Integer.parseInt(p[0]), Integer.parseInt(p[1]), Integer.parseInt(p[2]));
     }
 
     private static void assertHeb(HebDate h, int y, int m, int d) {
