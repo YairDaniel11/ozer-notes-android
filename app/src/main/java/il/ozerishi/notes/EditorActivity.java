@@ -24,7 +24,7 @@ import android.widget.TextView;
  * תוכנה ימני = מחיקת התו שלפני הסמן, ובתחילת הטקסט - יציאה. טיוטה נשמרת לבד (Drafts).
  */
 public final class EditorActivity extends BaseActivity {
-    static final String EXTRA_UID = "uid", EXTRA_FOLDER = "folder", EXTRA_DRAFT = "draft", EXTRA_CURSOR = "cursor";
+    static final String EXTRA_UID = "uid", EXTRA_FOLDER = "folder", EXTRA_DRAFT = "draft", EXTRA_CURSOR = "cursor", EXTRA_TEXT = "text";
 
     /** שדה טקסט שמודיע על תזוזת הסמן (כדי לעדכן את התווית של המקש הימני). */
     static final class Field extends EditText {
@@ -203,6 +203,9 @@ public final class EditorActivity extends BaseActivity {
             cursor = i.getIntExtra(EXTRA_CURSOR, -1);
         } else {
             folder = nz(i.getStringExtra(EXTRA_FOLDER));
+            // פתק חדש עם טקסט (מהעוזר, דרך OpenNote)
+            String text = i.getStringExtra(EXTRA_TEXT);
+            if (text != null) body.setText(text.length() > Limits.MAX_CHARS ? text.substring(0, Limits.MAX_CHARS) : text);
         }
         if (note != null) folder = note.folder;
         int len = body.length();

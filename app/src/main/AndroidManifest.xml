@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- ממשק החיבור של משפחת עוזר אישי: מוצהר בכל האפליקציות באותו שם, כך שסדר ההתקנה לא משנה -->
+    <permission
+        android:name="il.ozerishi.permission.LINK"
+        android:label="חיבור לעוזר אישי"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="il.ozerishi.permission.LINK" />
+
     <!-- גיבוי וייצוא לתיקייה המשותפת Ozer (עד אנדרואיד 10; אחר כך - התיקייה הפרטית) -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
@@ -73,6 +80,20 @@
         <activity android:name=".SearchActivity" android:exported="false" android:windowSoftInputMode="adjustResize|stateVisible" />
         <activity android:name=".SettingsActivity" android:exported="false" />
         <activity android:name=".KeyTestActivity" android:exported="false" />
+
+        <!-- ממשק החיבור לעוזר אישי (רק call; החוזה ב-docs/link.md) -->
+        <provider
+            android:name=".LinkProvider"
+            android:authorities="il.ozerishi.notes.link"
+            android:exported="true"
+            android:permission="il.ozerishi.permission.LINK" />
+
+        <!-- פתיחת פתק מהעוזר (extra uid; או פתק חדש עם extra text), מוגן באותה הרשאה -->
+        <activity-alias
+            android:name=".OpenNote"
+            android:targetActivity=".EditorActivity"
+            android:exported="true"
+            android:permission="il.ozerishi.permission.LINK" />
 
         <!-- תזכורות: הפעלה, ותזמון מחדש אחרי אתחול, שינוי שעה ועדכון האפליקציה -->
         <receiver
