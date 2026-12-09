@@ -207,10 +207,10 @@ final class ReminderPicker {
         help.setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(4));
         box.addView(help);
 
-        // כפתורים למגע: + / - לשדה הממוקד, קביעה וביטול
-        LinearLayout buttons = ui.row();
-        buttons.setGravity(Gravity.END);
-        TextView plus = ui.tonal("+"), minus = ui.tonal("−"), ok = ui.filled("קביעה");
+        // כפתורים למגע: + / - לשדה הממוקד; מתחת - קביעה (משמאל) וביטול (מימין), חצי-חצי
+        LinearLayout steps = ui.row();
+        steps.setGravity(Gravity.CENTER);
+        TextView plus = ui.tonal("+"), minus = ui.tonal("−"), ok = ui.filled("קביעה"), cancel = ui.tonal("ביטול");
         plus.setFocusable(false);
         minus.setFocusable(false);
         View.OnClickListener step = new View.OnClickListener() {
@@ -231,12 +231,17 @@ final class ReminderPicker {
                 commit.run();
             }
         });
+        cancel.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { d.dismiss(); }
+        });
         LinearLayout.LayoutParams gap = Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         gap.setMargins(ui.dp(4), 0, ui.dp(4), 0);
-        buttons.addView(ok, gap);
-        buttons.addView(plus, gap);
-        buttons.addView(minus, gap);
-        box.addView(buttons);
+        steps.addView(plus, gap);
+        steps.addView(minus, gap);
+        box.addView(steps);
+        LinearLayout bar = ui.buttonBar(ok, cancel);
+        bar.setPadding(ui.dp(4), ui.dp(8), ui.dp(4), 0);
+        box.addView(bar);
 
         d.setContentView(box);
         Window w = d.getWindow();

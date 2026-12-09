@@ -9,7 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## עקרונות
 - עובדת לגמרי לבד: בלי העוזר, בלי רשת (רק עדכון גרסה) ובלי root. שום כפתור לא תלוי בעוזר: הכתבה מופיעה רק כשמישהו עונה ל-`RECOGNIZE_SPEECH`.
 - NoteBook המקורי קנייני (SPRD): כותבים מאפס. הקוד המפוענח משמש רק להבנת התנהגות ונתונים, ולא נכנס למאגר.
-- קוד משותף מועתק ולא ספרייה: `Ui`, `Files`, `Updater`, `HebDate` (+`HebDateTest`) - מ-ozer-ishi-android, commit 9f4977b (הערה בראש כל קובץ). תיקון באחד - לבדוק בעוזר ובשאר האפליקציות הנלוות. שינויים מקומיים: `Ui.danger` (מיקוד על "ביטול"), `Ui.choose` עם selected < 0 = תפריט בלי עיגולים; `Files` מקוצר; `Updater` מול המאגר הזה ו-authority `il.ozerishi.notes.apk`.
+- קוד משותף מועתק ולא ספרייה: `Ui`, `Files`, `Updater`, `HebDate` (+`HebDateTest`) - מ-ozer-ishi-android, commit 9f4977b (הערה בראש כל קובץ). תיקון באחד - לבדוק בעוזר ובשאר האפליקציות הנלוות. שינויים מקומיים: `Ui.danger` (מיקוד על "ביטול"), `Ui.buttonBar` (כללי הכפתורים), `Ui.choose` עם selected < 0 = תפריט בלי עיגולים; `Files` מקוצר; `Updater` מול המאגר הזה ו-authority `il.ozerishi.notes.apk`.
 
 ## בנייה
 - רק ב-GitHub Actions (`.github/workflows/build.yml`). לא לבנות מקומית ולא להוריד SDK/JDK/Gradle. job `test` (`gradle testDebugUnitTest`, JUnit 4 ב-`app/src/test`) ואחריו `app` (`gradle assembleDebug`).
@@ -31,6 +31,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - ממשק החיבור: `LinkProvider` (`il.ozerishi.notes.link`, רק `call`, בודק `il.ozerishi.permission.LINK` בכל קריאה כי המערכת לא אוכפת על call) ו-`OpenNote` (activity-alias לעורך, מוגן באותה הרשאה; extra `uid` או `text`). החוזה ב-`docs/link.md` - שינוי שובר = `API` עולה ועדכון המסמך והעוזר.
 - תזכורות: `Reminders` (AlarmManager; `Receiver` מתזמן מחדש אחרי אתחול/שינוי שעה/עדכון, ובפתיחה) ו-`ReminderPicker` (בחירות מהירות + שדות למקשים). גיבוי: `Backup` (JSON דרך `Json`, מיזוג לפי uid - המעודכן מנצח, אף פעם לא מוחק). הקראה: `Speaker` (TTS של המערכת, כל מקש עוצר). הכתבה: `RECOGNIZE_SPEECH` רק אם יש מי שעונה.
 - ייבוא: `OzerImport` (`Ozer/notes.txt`, פעם אחת בפתיחה הראשונה; uid `ozer-<ms>-<hash>`), `StockImport` (המקורית `com.sprd.note`: טבלת `items`; ב-root מעתיקים את המסד למטמון, בלי root - `Ozer/Notes.db`; uid `sprd-<id>-<hash>`; הכול בעסקה אחת).
+
+## כללי ממשק (קבועים, מהמשתמש)
+- בכל מסך ודיאלוג: כפתור האישור / שמירה / קביעה **משמאל**, וכפתור הביטול **מימין**.
+- בכל מסך אישור: שני הכפתורים מתחלקים **חצי-חצי** על פני רוחב החלון.
+- שניהם דרך `Ui.buttonBar(confirm, cancel)` (שורה LTR בכוונה, weight 1 לכל כפתור). לא לבנות שורת כפתורים ידנית. כפתור יחיד של ביטול (חלון התקדמות) - מימין.
 
 ## מלכודות
 - `nextFocusLeft/Right` פיזיים ולא מתהפכים ב-RTL. סרגל המקשים LTR בכוונה (מקש שמאלי = תווית שמאלית).
