@@ -135,6 +135,7 @@ public final class EditorActivity extends BaseActivity {
         float s = Prefs.SIZES[Math.max(0, Math.min(Prefs.SIZES.length - 1, Prefs.editorSize(this)))];
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17 * s);
         body.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17 * s);
+        if (readText != null) readText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 21 * s);
     }
 
     /** חריגה ממגבלת האורך: חותכים ומודיעים (לא יותר מפעם בשתי שניות). */
@@ -259,6 +260,7 @@ public final class EditorActivity extends BaseActivity {
     }
 
     void updateSoftkeys() {
+        if (reading) return;
         if (softkeys != null) softkeys.set("אפשרויות", "שמירה", canDeleteChar() ? "מחיקה" : "חזרה");
     }
 
@@ -370,16 +372,20 @@ public final class EditorActivity extends BaseActivity {
     }
 
     @Override public void onBackPressed() {
-        exit();
+        if (reading) setReading(false);
+        else exit();
     }
 
     @Override void onSoftRight() {
-        if (canDeleteChar()) deleteChar();
+        if (reading) setReading(false);
+        else if (canDeleteChar()) deleteChar();
         else exit();
     }
 
     @Override void onSoftRightKey(int repeat) {
-        if (canDeleteChar()) deleteChar();
+        if (reading) {
+            if (repeat == 0) setReading(false);
+        } else if (canDeleteChar()) deleteChar();
         else if (repeat == 0) exit();
     }
 
@@ -400,12 +406,13 @@ public final class EditorActivity extends BaseActivity {
     }
 
     @Override void onSoftCenter() {
-        save(false);
+        if (reading) setReading(false);
+        else save(false);
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         if (e.getKeyCode() == KeyEvent.KEYCODE_DPAD_CENTER) {
-            if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) save(false);
+            if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) onSoftCenter();
             return true;
         }
         return super.dispatchKeyEvent(e);
@@ -415,8 +422,29 @@ public final class EditorActivity extends BaseActivity {
 
     @Override void onSoftLeft() {
         Actions a = new Actions();
+        if (reading) {
+            a.add("חזרה לעריכה", new Runnable() { @Override public void run() { setReading(false); } });
+            addTextSize(a);
+            a.show(ui, "מצב קריאה");
+            return;
+        }
         a.add("שמירה", new Runnable() { @Override public void run() { save(false); } });
         a.add("שמירה ויציאה", new Runnable() { @Override public void run() { if (save(true)) finishEditing(); } });
+        a.add("רשימת סימון: פריט חדש", new Runnable() {
+            @Override public void run() { applyChecklist(Checklist.addItem(bodyText(), body.getSelectionStart())); }
+        });
+        if (Checklist.count(bodyText())[1] > 0) {
+            a.add("סימון / ביטול סימון בשורה", new Runnable() {
+                @Override public void run() { applyChecklist(Checklist.toggle(bodyText(), body.getSelectionStart())); }
+            });
+            if (Checklist.count(bodyText())[0] > 0) a.add("מחיקת הפריטים המסומנים", new Runnable() {
+                @Override public void run() {
+                    String t = Checklist.removeDone(bodyText());
+                    applyChecklist(new String[]{t, String.valueOf(Math.min(body.getSelectionStart(), t.length()))});
+                }
+            });
+        }
+        a.add("מצב קריאה", new Runnable() { @Override public void run() { setReading(true); } });
         if (note != null || !titleText().isEmpty() || bodyText().trim().length() > 0) {
             final boolean pinned = note != null && note.pinned;
             a.add(pinned ? "ביטול הצמדה" : "הצמדה לראש הרשימה", new Runnable() {
@@ -443,13 +471,31 @@ public final class EditorActivity extends BaseActivity {
                     });
                 }
             });
-            a.add("שיתוף", new Runnable() {
+            a.add(note != null && note.remindAt > 0 ? "תזכורת (" + Dates.shortDate(note.remindAt) + ")" : "תזכורת", new Runnable() {
                 @Override public void run() {
-                    Note n = current();
-                    NoteActions.share(EditorActivity.this, n);
+                    Note n = saved();
+                    if (n != null) NoteActions.remind(EditorActivity.this, n, new Runnable() {
+                        @Override public void run() { updateInfo(); }
+                    });
                 }
             });
+            a.add("צבע", new Runnable() {
+                @Override public void run() {
+                    Note n = saved();
+                    if (n != null) NoteActions.color(EditorActivity.this, n, null);
+                }
+            });
+            a.add("שיתוף", new Runnable() {
+                @Override public void run() { NoteActions.share(EditorActivity.this, current()); }
+            });
+            a.add("שליחה ב-SMS", new Runnable() {
+                @Override public void run() { NoteActions.sms(EditorActivity.this, current()); }
+            });
+            a.add("העתקה", new Runnable() {
+                @Override public void run() { NoteActions.copy(EditorActivity.this, current()); }
+            });
         }
+        addTextSize(a);
         if (dirty() && note != null) {
             a.add("ביטול השינויים", new Runnable() {
                 @Override public void run() {
@@ -485,6 +531,60 @@ public final class EditorActivity extends BaseActivity {
             }
         });
         a.show(ui, "אפשרויות");
+    }
+
+    private void addTextSize(Actions a) {
+        a.add("גודל הטקסט: " + Prefs.SIZE_NAMES[Math.max(0, Math.min(2, Prefs.editorSize(this)))], new Runnable() {
+            @Override public void run() {
+                ui.choose("גודל הטקסט", Prefs.SIZE_NAMES, Prefs.editorSize(EditorActivity.this), new Ui.OnChoose() {
+                    @Override public void onChoose(int i) {
+                        Prefs.setEditorSize(EditorActivity.this, i);
+                        applyEditorSize();
+                    }
+                });
+            }
+        });
+    }
+
+    private void applyChecklist(String[] r) {
+        body.setText(r[0]);
+        int c = Math.max(0, Math.min(r[0].length(), Integer.parseInt(r[1])));
+        body.requestFocus();
+        body.setSelection(c);
+    }
+
+    // ---------- מצב קריאה: טקסט גדול לקריאה בלבד, חצים גוללים ----------
+
+    boolean reading;
+    private android.widget.ScrollView readScroll;
+    private TextView readText;
+
+    void setReading(boolean on) {
+        if (on && readScroll == null) {
+            readScroll = new android.widget.ScrollView(this);
+            readScroll.setFocusable(true);
+            readScroll.setBackgroundDrawable(ui.states(ui.surface, ui.onSurface, 12));
+            readText = ui.text("", 20, ui.onSurface, false);
+            readText.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(16));
+            readText.setLineSpacing(0, 1.3f);
+            readScroll.addView(readText);
+            ((ViewGroup) body.getParent()).addView(readScroll, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        }
+        reading = on;
+        title.setVisibility(on ? View.GONE : View.VISIBLE);
+        body.setVisibility(on ? View.GONE : View.VISIBLE);
+        if (readScroll != null) readScroll.setVisibility(on ? View.VISIBLE : View.GONE);
+        if (on) {
+            applyEditorSize();
+            String t = titleText();
+            readText.setText(t.length() > 0 ? t + "\n\n" + bodyText() : bodyText());
+            readScroll.scrollTo(0, 0);
+            readScroll.requestFocus();
+            softkeys.set("אפשרויות", "עריכה", "חזרה");
+        } else {
+            body.requestFocus();
+            updateSoftkeys();
+        }
     }
 
     /** הפתק כפי שהוא בעורך עכשיו (גם לפני שמירה) - לשיתוף ולהקראה. */

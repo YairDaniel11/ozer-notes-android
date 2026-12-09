@@ -99,6 +99,42 @@ abstract class BaseActivity extends Activity implements Softkeys.OnKey {
         if (repeat == 0) onSoftRight();
     }
 
+    // ---------- הרשאות לפי דרישה ----------
+
+    private static final int REQ_STORAGE = 501, REQ_NOTIFY = 502;
+    private Runnable afterStorage;
+
+    /**
+     * אנדרואיד 6-10: כתיבה ל-/sdcard/Ozer דורשת הרשאה בזמן ריצה. מבקשים לפני גיבוי/ייצוא/ייבוא,
+     * וממשיכים בכל מקרה (בלי הרשאה Files.dataDir נופל לתיקייה הפרטית).
+     */
+    void withStorage(Runnable r) {
+        if (Build.VERSION.SDK_INT >= 23 && Build.VERSION.SDK_INT <= 29
+                && checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            afterStorage = r;
+            requestPermissions(new String[]{android.Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                    android.Manifest.permission.READ_EXTERNAL_STORAGE}, REQ_STORAGE);
+            return;
+        }
+        r.run();
+    }
+
+    /** אנדרואיד 13+: הרשאת התראות (לתזכורות). */
+    void askNotifications() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, REQ_NOTIFY);
+        }
+    }
+
+    @Override public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(req, perms, res);
+        if (req == REQ_STORAGE && afterStorage != null) {
+            Runnable r = afterStorage;
+            afterStorage = null;
+            r.run();
+        }
+    }
+
     void toast(String s) {
         Toast.makeText(this, s, Toast.LENGTH_SHORT).show();
     }

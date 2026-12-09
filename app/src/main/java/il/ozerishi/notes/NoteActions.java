@@ -36,8 +36,58 @@ final class NoteActions {
                 });
             }
         });
+        x.add(n.remindAt > 0 ? "תזכורת (" + Dates.shortDate(n.remindAt) + ")" : "תזכורת", new Runnable() {
+            @Override public void run() { remind(a, n, null); }
+        });
+        x.add("צבע", new Runnable() { @Override public void run() { color(a, n, null); } });
         x.add("שיתוף", new Runnable() { @Override public void run() { share(a, full(a, n)); } });
+        x.add("שליחה ב-SMS", new Runnable() { @Override public void run() { sms(a, full(a, n)); } });
+        x.add("העתקה", new Runnable() { @Override public void run() { copy(a, full(a, n)); } });
         x.add("מחיקה", new Runnable() { @Override public void run() { delete(a, n, null); } });
+    }
+
+    static void color(final BaseActivity a, final Note n, final Runnable after) {
+        a.ui.choose("צבע לפתק", Colors.NAMES, n.color, new Ui.OnChoose() {
+            @Override public void onChoose(int i) {
+                NoteStore.get(a).setColor(n.uid, i);
+                n.color = i;
+                if (after != null) after.run();
+            }
+        });
+    }
+
+    static void remind(final BaseActivity a, final Note n, final Runnable after) {
+        ReminderPicker.show(a, n.remindAt, new ReminderPicker.OnTime() {
+            @Override public void onTime(long at) {
+                Reminders.set(a, n.uid, at);
+                n.remindAt = at;
+                if (at > 0) {
+                    a.askNotifications();
+                    a.toast("תזכורת: " + Dates.full(at));
+                } else {
+                    a.toast("התזכורת בוטלה");
+                }
+                if (after != null) after.run();
+            }
+        });
+    }
+
+    static void copy(BaseActivity a, Note n) {
+        android.content.ClipboardManager cm = (android.content.ClipboardManager) a.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+        if (cm == null) return;
+        cm.setPrimaryClip(android.content.ClipData.newPlainText(n.displayTitle(), n.fullText()));
+        a.toast("הועתק");
+    }
+
+    /** שליחה ב-SMS: אפליקציית ההודעות נפתחת עם הטקסט, ובוחרים בה את הנמען (בלי הרשאת SMS). */
+    static void sms(BaseActivity a, Note n) {
+        Intent i = new Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:"));
+        i.putExtra("sms_body", n.fullText());
+        try {
+            a.startActivity(i);
+        } catch (Throwable t) {
+            a.toast("אין אפליקציית הודעות");
+        }
     }
 
     static void rename(final BaseActivity a, final Note n, final Runnable after) {
@@ -72,6 +122,7 @@ final class NoteActions {
         a.ui.danger("מחיקת פתק", "\"" + n.displayTitle() + "\" יועבר לסל המחזור. אפשר לשחזר משם.", "מחיקה", new Runnable() {
             @Override public void run() {
                 NoteStore.get(a).trash(n.uid);
+                Reminders.cancel(a, n.uid);
                 a.toast("הועבר לסל");
                 if (after != null) after.run();
             }

@@ -339,6 +339,17 @@ public final class MainActivity extends BaseActivity {
                 a.add("מחיקת התיקייה", new Runnable() { @Override public void run() { deleteFolder(f); } });
             }
         }
+        a.add("חיפוש  #", new Runnable() { @Override public void run() { search(); } });
+        a.add("מיון: " + Prefs.SORT_NAMES[Math.max(0, Math.min(2, Prefs.sort(this)))], new Runnable() {
+            @Override public void run() {
+                ui.choose("מיון הפתקים", Prefs.SORT_NAMES, Prefs.sort(MainActivity.this), new Ui.OnChoose() {
+                    @Override public void onChoose(int i) {
+                        Prefs.setSort(MainActivity.this, i);
+                        reload();
+                    }
+                });
+            }
+        });
         if (hasNotes()) {
             a.add("בחירה ומחיקה של כמה פתקים", new Runnable() { @Override public void run() { startSelection(SEL_DELETE); } });
             a.add("בחירה והעברה של כמה פתקים", new Runnable() { @Override public void run() { startSelection(SEL_MOVE); } });

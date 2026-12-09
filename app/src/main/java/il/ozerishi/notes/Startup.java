@@ -10,6 +10,12 @@ final class Startup {
         } catch (Throwable t) {
             Files.log("ניקוי הסל: " + t);
         }
+        try {
+            Reminders.rescheduleAll(a);
+        } catch (Throwable t) {
+            Files.log("תזמון תזכורות: " + t);
+        }
+        Backup.auto(a);
         if (!offerDraft(a)) Updater.autoCheck(a, a.ui);
     }
 

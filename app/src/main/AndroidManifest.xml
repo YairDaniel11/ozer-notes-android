@@ -8,6 +8,19 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- תזכורות לפתקים -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+
+    <!-- אנדרואיד 11+: שליחת פתק ב-SMS -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.SENDTO" />
+            <data android:scheme="smsto" />
+        </intent>
+    </queries>
 
     <!-- מכשירי מקשים בלי מסך מגע -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -53,6 +66,18 @@
         <activity android:name=".SearchActivity" android:exported="false" android:windowSoftInputMode="adjustResize|stateVisible" />
         <activity android:name=".SettingsActivity" android:exported="false" />
         <activity android:name=".KeyTestActivity" android:exported="false" />
+
+        <!-- תזכורות: הפעלה, ותזמון מחדש אחרי אתחול, שינוי שעה ועדכון האפליקציה -->
+        <receiver
+            android:name=".Reminders$Receiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <!-- מגיש את קובץ העדכון למתקין (אנדרואיד 7+) -->
         <provider

@@ -158,6 +158,82 @@ public final class SettingsActivity extends BaseActivity {
 
     /** מקטעים שנוספים בשלבים הבאים (גיבוי, ייבוא, האפליקציה המקורית). */
     private void addMoreSections() {
+        section("גיבוי וייצוא");
+        final java.io.File bf = Backup.file(this);
+        long last = Prefs.lastBackup(this);
+        row("גיבוי עכשיו", (last > 0 ? "אחרון: " + Dates.full(last) + "\n" : "") + bf.getAbsolutePath(), new Runnable() {
+            @Override public void run() {
+                withStorage(new Runnable() {
+                    @Override public void run() {
+                        try {
+                            java.io.File f = Backup.write(SettingsActivity.this);
+                            ui.message("גיבוי", "הגיבוי נשמר:\n" + f.getAbsolutePath());
+                        } catch (Throwable t) {
+                            ui.message("גיבוי", "הגיבוי נכשל: " + t.getMessage());
+                        }
+                        build();
+                    }
+                });
+            }
+        });
+        row("שחזור מגיבוי", "מיזוג לפי פתק: הגרסה המעודכנת יותר נשמרת, ושום דבר לא נמחק", new Runnable() {
+            @Override public void run() {
+                withStorage(new Runnable() {
+                    @Override public void run() { restore(); }
+                });
+            }
+        });
+        row("ייצוא לקובץ טקסט", Backup.exportFile(this).getAbsolutePath(), new Runnable() {
+            @Override public void run() {
+                withStorage(new Runnable() {
+                    @Override public void run() {
+                        try {
+                            java.io.File f = Backup.exportTxt(SettingsActivity.this);
+                            ui.message("ייצוא", "הפתקים נשמרו בקובץ:\n" + f.getAbsolutePath());
+                        } catch (Throwable t) {
+                            ui.message("ייצוא", "הייצוא נכשל: " + t.getMessage());
+                        }
+                    }
+                });
+            }
+        });
+        toggle("גיבוי אוטומטי פעם בשבוע", Prefs.autoBackup(this), new Pick() {
+            @Override public void onPick(int i) { Prefs.setAutoBackup(SettingsActivity.this, !Prefs.autoBackup(SettingsActivity.this)); }
+        });
+        moreSections();
+    }
+
+    /** מקטעים של השלבים הבאים (ייבוא, האפליקציה המקורית). */
+    private void moreSections() {
+    }
+
+    private void restore() {
+        final java.io.File f = Backup.file(this);
+        final java.io.File prev = new java.io.File(f.getParentFile(), "notes-backup.prev.json");
+        if (!f.isFile() && !prev.isFile()) {
+            ui.message("שחזור", "לא נמצא קובץ גיבוי ב:\n" + f.getAbsolutePath());
+            return;
+        }
+        java.util.List<String> names = new java.util.ArrayList<>();
+        final java.util.List<java.io.File> files = new java.util.ArrayList<>();
+        if (f.isFile()) {
+            names.add("הגיבוי האחרון (" + Dates.full(f.lastModified()) + ")");
+            files.add(f);
+        }
+        if (prev.isFile()) {
+            names.add("הגיבוי שלפניו (" + Dates.full(prev.lastModified()) + ")");
+            files.add(prev);
+        }
+        ui.choose("שחזור מגיבוי", names.toArray(new String[0]), -1, new Ui.OnChoose() {
+            @Override public void onChoose(int i) {
+                try {
+                    int[] r = Backup.restore(SettingsActivity.this, files.get(i));
+                    ui.message("שחזור", "נוספו " + r[0] + " פתקים, עודכנו " + r[1] + ", ללא שינוי " + r[2] + ".");
+                } catch (Throwable t) {
+                    ui.message("שחזור", "השחזור נכשל, ושום דבר לא השתנה: " + t.getMessage());
+                }
+            }
+        });
     }
 
     private void about() {
