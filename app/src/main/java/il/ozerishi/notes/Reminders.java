@@ -84,12 +84,12 @@ final class Reminders {
             Note n = s.byUid(uid);
             if (n == null || n.deletedAt > 0 || n.remindAt == 0) return;
             s.setRemind(uid, 0);
-            notify(c, n);
+            post(c, n);
         }
     }
 
     @SuppressWarnings("deprecation")
-    static void notify(Context c, Note n) {
+    static void post(Context c, Note n) {
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
         Notification.Builder b;

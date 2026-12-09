@@ -15,6 +15,20 @@ final class Startup {
         } catch (Throwable t) {
             Files.log("תזמון תזכורות: " + t);
         }
+        // פתיחה ראשונה: ייבוא הפתקים של העוזר (באנדרואיד 6-10 רק אם כבר יש הרשאת אחסון; אחרת - מההגדרות)
+        if (!Prefs.ozerImported(a)) {
+            boolean can = android.os.Build.VERSION.SDK_INT < 23 || android.os.Build.VERSION.SDK_INT > 29
+                    || a.checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+            if (can) {
+                Prefs.setOzerImported(a, true);
+                try {
+                    int[] r = OzerImport.run(a);
+                    if (r[0] > 0) a.toast("יובאו " + r[0] + " פתקים מעוזר אישי");
+                } catch (Throwable t) {
+                    Files.log("ייבוא ראשון מהעוזר: " + t);
+                }
+            }
+        }
         Backup.auto(a);
         if (!offerDraft(a)) Updater.autoCheck(a, a.ui);
     }

@@ -411,6 +411,14 @@ public final class EditorActivity extends BaseActivity {
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        // כל מקש עוצר הקראה
+        if (speaker != null && speaker.speaking()) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN) {
+                speaker.stop();
+                toast("ההקראה נעצרה");
+            }
+            return true;
+        }
         if (e.getKeyCode() == KeyEvent.KEYCODE_DPAD_CENTER) {
             if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) onSoftCenter();
             return true;
@@ -424,10 +432,13 @@ public final class EditorActivity extends BaseActivity {
         Actions a = new Actions();
         if (reading) {
             a.add("חזרה לעריכה", new Runnable() { @Override public void run() { setReading(false); } });
+            a.add("הקראת הפתק", new Runnable() { @Override public void run() { readAloud(); } });
             addTextSize(a);
             a.show(ui, "מצב קריאה");
             return;
         }
+        if (canDictate()) a.add("הכתבה", new Runnable() { @Override public void run() { dictate(); } });
+        a.add("הקראת הפתק", new Runnable() { @Override public void run() { readAloud(); } });
         a.add("שמירה", new Runnable() { @Override public void run() { save(false); } });
         a.add("שמירה ויציאה", new Runnable() { @Override public void run() { if (save(true)) finishEditing(); } });
         a.add("רשימת סימון: פריט חדש", new Runnable() {
@@ -585,6 +596,82 @@ public final class EditorActivity extends BaseActivity {
             body.requestFocus();
             updateSoftkeys();
         }
+    }
+
+    // ---------- הכתבה והקראה ----------
+
+    private static final int REQ_DICTATE = 11;
+    private Speaker speaker;
+
+    /** יש במכשיר מי שעונה להכתבה (למשל עוזר אישי)? בלי - הפעולה לא מוצגת. */
+    boolean canDictate() {
+        try {
+            return !getPackageManager().queryIntentActivities(
+                    new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH), 0).isEmpty();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    void dictate() {
+        Intent i = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "he-IL");
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "הכתבה לפתק");
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        try {
+            startActivityForResult(i, REQ_DICTATE);
+        } catch (Throwable t) {
+            toast("ההכתבה לא זמינה");
+        }
+    }
+
+    @Override protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_DICTATE || res != RESULT_OK || data == null) return;
+        java.util.ArrayList<String> r = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
+        if (r == null || r.isEmpty() || r.get(0) == null || r.get(0).trim().length() == 0) return;
+        insertAtCursor(r.get(0).trim());
+    }
+
+    /** הוספת טקסט במקום הסמן בגוף, עם רווח אם צריך. */
+    void insertAtCursor(String text) {
+        if (reading) setReading(false);
+        Editable ed = body.getText();
+        int s = Math.max(0, body.getSelectionStart()), en = Math.max(s, body.getSelectionEnd());
+        String before = s > 0 ? String.valueOf(ed.charAt(s - 1)) : "";
+        String ins = (before.length() > 0 && !before.equals(" ") && !before.equals("\n") ? " " : "") + text;
+        if (ed.length() - (en - s) + ins.length() > Limits.MAX_CHARS) {
+            toast("הגעת למגבלה: " + Limits.MAX_CHARS + " תווים");
+            return;
+        }
+        ed.replace(s, en, ins);
+        body.requestFocus();
+        body.setSelection(Math.min(body.length(), s + ins.length()));
+    }
+
+    void readAloud() {
+        String t = titleText();
+        String text = t.length() > 0 ? t + ".\n" + bodyText() : bodyText();
+        if (text.trim().length() == 0) {
+            toast("הפתק ריק");
+            return;
+        }
+        if (speaker == null) speaker = new Speaker(this);
+        toast("מקריא. כל מקש עוצר");
+        speaker.speak(text, new Speaker.Listener() {
+            @Override public void onDone() { }
+        });
+    }
+
+    @Override protected void onStop() {
+        if (speaker != null) speaker.stop();
+        super.onStop();
+    }
+
+    @Override protected void onDestroy() {
+        if (speaker != null) speaker.shutdown();
+        super.onDestroy();
     }
 
     /** הפתק כפי שהוא בעורך עכשיו (גם לפני שמירה) - לשיתוף ולהקראה. */

@@ -205,6 +205,24 @@ public final class SettingsActivity extends BaseActivity {
 
     /** מקטעים של השלבים הבאים (ייבוא, האפליקציה המקורית). */
     private void moreSections() {
+        section("ייבוא");
+        row("ייבוא הפתקים של עוזר אישי", "מהקובץ Ozer/notes.txt (בלי כפילויות; הקובץ לא משתנה)", new Runnable() {
+            @Override public void run() {
+                withStorage(new Runnable() {
+                    @Override public void run() {
+                        int[] r = OzerImport.run(SettingsActivity.this);
+                        Prefs.setOzerImported(SettingsActivity.this, true);
+                        if (r[0] < 0) ui.message("ייבוא מהעוזר", "לא נמצא הקובץ Ozer/notes.txt של עוזר אישי.");
+                        else ui.message("ייבוא מהעוזר", "נוספו " + r[0] + " פתקים" + (r[1] > 0 ? " (" + r[1] + " כבר היו)" : "") + ".");
+                    }
+                });
+            }
+        });
+        rootSections();
+    }
+
+    /** מקטע האפליקציה המקורית (root). */
+    private void rootSections() {
     }
 
     private void restore() {

@@ -16,6 +16,13 @@
 
     <!-- אנדרואיד 11+: שליחת פתק ב-SMS -->
     <queries>
+        <!-- הכתבה לעורך (עוזר אישי עונה לזה) והקראה במנוע של המערכת -->
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.SENDTO" />
             <data android:scheme="smsto" />
