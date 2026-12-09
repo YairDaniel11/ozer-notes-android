@@ -28,6 +28,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - מפת מקשים ברשימה: חצים עם מעבר מקצה לקצה, אישור = פתיחה, אישור ארוך = תפריט פריט, 1-9 = קפיצה (ארוך = פתיחה), 0 = אחרון, ✱ = פתק חדש (בבחירה: סימון הכול), # = חיפוש, מחיקה = לסל באישור. בעורך: אישור = שמירה, חזרה = שמירה ויציאה (`Prefs.askOnExit` = שאלה), ימני = מחיקת תו / יציאה בתחילת הטקסט.
 - טיוטה (`Drafts`): `files/drafts/current.txt`, אחרי 5 שניות בלי הקלדה וב-`onPause`; נמחקת בשמירה; בפתיחה הבאה מוצע שחזור. הטקסט בשדות חוזר גם אחרי סגירה על ידי המערכת (id קבוע לשדות).
 - `BaseActivity.styleVersion` - שינוי עיצוב בהגדרות בונה מחדש כל מסך כשהוא חוזר לקדמה.
+- ממשק החיבור: `LinkProvider` (`il.ozerishi.notes.link`, רק `call`, בודק `il.ozerishi.permission.LINK` בכל קריאה כי המערכת לא אוכפת על call) ו-`OpenNote` (activity-alias לעורך, מוגן באותה הרשאה; extra `uid` או `text`). החוזה ב-`docs/link.md` - שינוי שובר = `API` עולה ועדכון המסמך והעוזר.
+- תזכורות: `Reminders` (AlarmManager; `Receiver` מתזמן מחדש אחרי אתחול/שינוי שעה/עדכון, ובפתיחה) ו-`ReminderPicker` (בחירות מהירות + שדות למקשים). גיבוי: `Backup` (JSON דרך `Json`, מיזוג לפי uid - המעודכן מנצח, אף פעם לא מוחק). הקראה: `Speaker` (TTS של המערכת, כל מקש עוצר). הכתבה: `RECOGNIZE_SPEECH` רק אם יש מי שעונה.
+- ייבוא: `OzerImport` (`Ozer/notes.txt`, פעם אחת בפתיחה הראשונה; uid `ozer-<ms>-<hash>`), `StockImport` (המקורית `com.sprd.note`: טבלת `items`; ב-root מעתיקים את המסד למטמון, בלי root - `Ozer/Notes.db`; uid `sprd-<id>-<hash>`; הכול בעסקה אחת).
 
 ## מלכודות
 - `nextFocusLeft/Right` פיזיים ולא מתהפכים ב-RTL. סרגל המקשים LTR בכוונה (מקש שמאלי = תווית שמאלית).

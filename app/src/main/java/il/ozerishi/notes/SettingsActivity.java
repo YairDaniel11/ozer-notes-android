@@ -223,6 +223,100 @@ public final class SettingsActivity extends BaseActivity {
 
     /** מקטע האפליקציה המקורית (root). */
     private void rootSections() {
+        final boolean installed = StockImport.installed(this);
+        final boolean su = StockImport.hasSu();
+        section("האפליקציה המקורית");
+        if (installed && su) {
+            row("ייבוא הפתקים מהאפליקציה המקורית", "דורש root. בלי כפילויות; המקורית לא משתנה", new Runnable() {
+                @Override public void run() { importStock(true); }
+            });
+        }
+        row("ייבוא מקובץ Notes.db", "קובץ שהועבר לתיקייה Ozer (בלי root)", new Runnable() {
+            @Override public void run() {
+                withStorage(new Runnable() {
+                    @Override public void run() { importStock(false); }
+                });
+            }
+        });
+        if (installed && su) {
+            final boolean on = StockImport.enabled(this);
+            row(on ? "השבתת האפליקציה המקורית" : "הפעלת האפליקציה המקורית",
+                    on ? "מסתיר אותה מהמסך (אפשר להחזיר כאן); הפתקים שלה נשארים" : "כרגע מושבתת", new Runnable() {
+                @Override public void run() {
+                    if (on) {
+                        ui.danger("השבתה", "להשבית את אפליקציית הפתקים המקורית? אפשר להפעיל אותה מחדש מכאן.", "השבתה", new Runnable() {
+                            @Override public void run() { setStock(false); }
+                        });
+                    } else {
+                        setStock(true);
+                    }
+                }
+            });
+        }
+        if (!su) {
+            row("בלי root: איך מעבירים", "הוראות למחשב (adb)", new Runnable() {
+                @Override public void run() { ui.message("העברה בלי root", ADB_HELP); }
+            });
+        }
+    }
+
+    static final String ADB_HELP = "במחשב, עם כבל ו-adb (ניפוי באגים ב-USB מופעל):\n\n"
+            + "1. גיבוי האפליקציה המקורית (מאשרים במכשיר, בלי סיסמה):\n"
+            + "adb backup -noapk -f notes.ab com.sprd.note\n\n"
+            + "2. פתיחת הגיבוי (במחשב עם Linux/Git Bash):\n"
+            + "( printf \"\\x1f\\x8b\\x08\\x00\\x00\\x00\\x00\\x00\" ; tail -c +25 notes.ab ) | tar xzf -\n\n"
+            + "3. העתקת הקובץ לטלפון:\n"
+            + "adb push apps/com.sprd.note/db/Notes.db /sdcard/Ozer/Notes.db\n\n"
+            + "4. כאן: \"ייבוא מקובץ Notes.db\".\n\n"
+            + "השבתת המקורית בלי root:\n"
+            + "adb shell pm disable-user --user 0 com.sprd.note\n"
+            + "(והחזרה: adb shell pm enable com.sprd.note)";
+
+    private void importStock(final boolean withRoot) {
+        toast("מייבא...");
+        new Thread(new Runnable() {
+            @Override public void run() {
+                String msg;
+                try {
+                    java.io.File db;
+                    if (withRoot) {
+                        db = StockImport.copyWithRoot(SettingsActivity.this);
+                        if (db == null) throw new Exception("לא הצלחתי להעתיק את הפתקים (אין הרשאת root, או שלא נמצאו)");
+                    } else {
+                        java.io.File f = StockImport.findFile(SettingsActivity.this);
+                        if (f == null) throw new Exception("לא נמצא הקובץ Notes.db בתיקייה Ozer");
+                        db = StockImport.copyFile(SettingsActivity.this, f);
+                        if (db == null) throw new Exception("לא הצלחתי להעתיק את Notes.db");
+                    }
+                    int[] r = StockImport.importDb(SettingsActivity.this, db);
+                    msg = "נוספו " + r[1] + " פתקים" + (r[0] > 0 ? " ו-" + r[0] + " תיקיות" : "")
+                            + (r[2] > 0 ? " (" + r[2] + " כבר היו)" : "") + ".";
+                } catch (Throwable t) {
+                    msg = "הייבוא נכשל: " + t.getMessage();
+                }
+                final String m = msg;
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        if (!isFinishing()) ui.message("ייבוא מהאפליקציה המקורית", m);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void setStock(final boolean enable) {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                final boolean ok = StockImport.setStockEnabled(enable);
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        if (isFinishing()) return;
+                        toast(ok ? (enable ? "האפליקציה המקורית הופעלה" : "האפליקציה המקורית הושבתה") : "הפעולה נכשלה (אין הרשאת root?)");
+                        build();
+                    }
+                });
+            }
+        }).start();
     }
 
     private void restore() {
