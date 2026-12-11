@@ -36,7 +36,7 @@ final class NoteActions {
                 });
             }
         });
-        x.add(n.remindAt > 0 ? "תזכורת (" + Dates.shortDate(n.remindAt) + ")" : "תזכורת", new Runnable() {
+        x.add(n.remindAt > 0 ? "תזכורת (" + Dates.when(n.remindAt) + ")" : "תזכורת", new Runnable() {
             @Override public void run() { remind(a, n, null); }
         });
         x.add("צבע", new Runnable() { @Override public void run() { color(a, n, null); } });

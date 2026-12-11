@@ -25,7 +25,7 @@ import java.util.Set;
 public final class MainActivity extends BaseActivity {
     static final String EXTRA_FOLDER = "folder", EXTRA_TRASH = "trash";
     private static final int REQ_EDIT = 1;
-    private static final int SEL_NONE = 0, SEL_DELETE = 1, SEL_MOVE = 2;
+    private static final int SEL_NONE = 0, SEL_ON = 1;
 
     private static final int T_NEW = 0, T_FOLDER = 1, T_NOTE = 2;
 
@@ -44,6 +44,9 @@ public final class MainActivity extends BaseActivity {
     private boolean trash;
     private ListView list;
     private TextView empty;
+    /** "פתק חדש" בשורת הכותרת, משמאל. הפוקוס עליו בכניסה. */
+    private TextView newButton;
+    private boolean firstFocus = true;
     private final List<Row> rows = new ArrayList<>();
     private RowAdapter adapter;
     private String focusKey;
@@ -92,6 +95,20 @@ public final class MainActivity extends BaseActivity {
         empty.setVisibility(View.GONE);
         content.addView(empty);
         setScreen("פנקס", content);
+        if (!trash) {
+            newButton = ui.filled("+ פתק חדש");
+            newButton.setFocusable(true);
+            newButton.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { newNote(); }
+            });
+            newButton.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                @Override public void onFocusChange(View v, boolean has) { updateSoftkeys(); }
+            });
+            addTitleButton(newButton);
+        }
+        list.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override public void onFocusChange(View v, boolean has) { updateSoftkeys(); }
+        });
 
         if (b == null && !trash && folder.length() == 0) Startup.run(this);
     }
@@ -100,7 +117,14 @@ public final class MainActivity extends BaseActivity {
         super.onResume();
         store.addListener(onChange);
         reload();
-        list.requestFocus();
+        if (firstFocus && newButton != null && newButton.getVisibility() == View.VISIBLE) newButton.requestFocus();
+        else if (rows.isEmpty() && newButton != null && newButton.getVisibility() == View.VISIBLE) newButton.requestFocus();
+        else list.requestFocus();
+        firstFocus = false;
+    }
+
+    private boolean onNewButton() {
+        return newButton != null && newButton.hasFocus();
     }
 
     @Override protected void onPause() {
@@ -125,12 +149,7 @@ public final class MainActivity extends BaseActivity {
                 finish(); // התיקייה נמחקה
                 return;
             }
-            if (selecting == SEL_NONE) {
-                Row r = new Row();
-                r.type = T_NEW;
-                rows.add(r);
-                if (folder.length() == 0) for (Folder f : store.folders()) rows.add(folderRow(f));
-            }
+            if (selecting == SEL_NONE && folder.length() == 0) for (Folder f : store.folders()) rows.add(folderRow(f));
             for (Note n : store.list(folder, Prefs.sort(this), 0)) rows.add(noteRow(n));
         }
         adapter.notifyDataSetChanged();
@@ -149,6 +168,10 @@ public final class MainActivity extends BaseActivity {
 
         empty.setVisibility(trash && rows.isEmpty() ? View.VISIBLE : View.GONE);
         empty.setText("הסל ריק");
+        if (newButton != null) {
+            newButton.setVisibility(selecting == SEL_NONE ? View.VISIBLE : View.GONE);
+            if (rows.isEmpty() && selecting == SEL_NONE && list.hasFocus()) newButton.requestFocus();
+        }
         updateTitle();
         updateSoftkeys();
     }
@@ -177,8 +200,7 @@ public final class MainActivity extends BaseActivity {
         for (Row r : rows) if (r.type == T_NOTE) notes++;
         String t;
         if (trash) t = "סל המחזור";
-        else if (selecting == SEL_DELETE) t = "בחירה למחיקה: " + marked.size();
-        else if (selecting == SEL_MOVE) t = "בחירה להעברה: " + marked.size();
+        else if (selecting != SEL_NONE) t = "נבחרו: " + marked.size();
         else if (folder.length() > 0) t = folderName() + " (" + notes + ")";
         else t = "פנקס" + (notes > 0 ? " (" + notes + ")" : "");
         setTitleText(t);
@@ -186,7 +208,8 @@ public final class MainActivity extends BaseActivity {
 
     private void updateSoftkeys() {
         if (softkeys == null) return;
-        if (selecting != SEL_NONE) softkeys.set(selecting == SEL_DELETE ? "מחיקה" : "העברה", "סימון", "ביטול");
+        if (selecting != SEL_NONE) softkeys.set("פעולות", "סימון", "ביטול");
+        else if (onNewButton()) softkeys.set("אפשרויות", "חדש", folder.length() > 0 ? "חזרה" : "יציאה");
         else if (trash) softkeys.set("אפשרויות", rows.isEmpty() ? "" : "פעולות", "חזרה");
         else softkeys.set("אפשרויות", "פתיחה", folder.length() > 0 ? "חזרה" : "יציאה");
     }
@@ -326,7 +349,7 @@ public final class MainActivity extends BaseActivity {
         }
         final Row r = selectedRow();
         a.add("פתק חדש  ✱", new Runnable() { @Override public void run() { newNote(); } });
-        if (r != null && r.type != T_NEW) {
+        if (r != null && r.type != T_NEW && !onNewButton()) {
             final int pos = list.getSelectedItemPosition();
             a.add("פעולות על הפריט", new Runnable() { @Override public void run() { itemMenu(pos); } });
         }
@@ -351,8 +374,7 @@ public final class MainActivity extends BaseActivity {
             }
         });
         if (hasNotes()) {
-            a.add("בחירה ומחיקה של כמה פתקים", new Runnable() { @Override public void run() { startSelection(SEL_DELETE); } });
-            a.add("בחירה והעברה של כמה פתקים", new Runnable() { @Override public void run() { startSelection(SEL_MOVE); } });
+            a.add("בחירת כמה פתקים (מחיקה / העברה)", new Runnable() { @Override public void run() { startSelection(); } });
         }
         int inTrash = store.trashCount();
         a.add("סל המחזור" + (inTrash > 0 ? " (" + inTrash + ")" : ""), new Runnable() {
@@ -372,6 +394,10 @@ public final class MainActivity extends BaseActivity {
     }
 
     @Override void onSoftCenter() {
+        if (onNewButton()) {
+            newNote();
+            return;
+        }
         int p = list.getSelectedItemPosition();
         if (p >= 0) open(p);
     }
@@ -386,13 +412,14 @@ public final class MainActivity extends BaseActivity {
 
     // ---------- בחירה מרובה ----------
 
-    private void startSelection(int mode) {
-        selecting = mode;
+    private void startSelection() {
+        selecting = SEL_ON;
         marked.clear();
         Row r = selectedRow();
         if (r != null && r.type == T_NOTE) focusKey = r.note.uid;
         reload();
-        toast("אישור מסמן, ✱ מסמן הכול");
+        list.requestFocus();
+        toast("אישור מסמן, ✱ מסמן הכול, מקש שמאלי - מחיקה או העברה");
     }
 
     private void endSelection() {
@@ -416,23 +443,31 @@ public final class MainActivity extends BaseActivity {
             return;
         }
         final List<String> uids = new ArrayList<>(marked);
-        if (selecting == SEL_DELETE) {
-            ui.danger("מחיקה", uids.size() + " פתקים יועברו לסל המחזור.", "מחיקה", new Runnable() {
-                @Override public void run() {
-                    store.trashMany(uids);
-                    endSelection();
-                    toast("הועברו לסל");
-                }
-            });
-        } else {
-            NoteActions.chooseFolder(this, new NoteActions.FolderChosen() {
-                @Override public void onFolder(String uid) {
-                    store.moveMany(uids, uid);
-                    endSelection();
-                    toast("הועברו");
-                }
-            });
-        }
+        Actions a = new Actions();
+        a.add("מחיקה", new Runnable() {
+            @Override public void run() {
+                ui.danger("מחיקה", uids.size() + " פתקים יועברו לסל המחזור.", "מחיקה", new Runnable() {
+                    @Override public void run() {
+                        store.trashMany(uids);
+                        for (String u : uids) Reminders.cancel(MainActivity.this, u);
+                        endSelection();
+                        toast("הועברו לסל");
+                    }
+                });
+            }
+        });
+        a.add("העברה לתיקייה", new Runnable() {
+            @Override public void run() {
+                NoteActions.chooseFolder(MainActivity.this, new NoteActions.FolderChosen() {
+                    @Override public void onFolder(String uid) {
+                        store.moveMany(uids, uid);
+                        endSelection();
+                        toast("הועברו");
+                    }
+                });
+            }
+        });
+        a.show(ui, "נבחרו " + uids.size() + " פתקים");
     }
 
     // ---------- תיקיות ----------
@@ -491,14 +526,25 @@ public final class MainActivity extends BaseActivity {
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         int code = e.getKeyCode();
         // מעבר מהסוף להתחלה ולהפך (לא יוצאים מהרשימה)
-        if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0 && list.hasFocus() && rows.size() > 1) {
+        boolean btn = newButton != null && newButton.getVisibility() == View.VISIBLE;
+        if (e.getAction() == KeyEvent.ACTION_DOWN && onNewButton()
+                && (code == KeyEvent.KEYCODE_DPAD_DOWN || code == KeyEvent.KEYCODE_DPAD_UP)) {
+            if (e.getRepeatCount() == 0 && !rows.isEmpty()) {
+                list.requestFocus();
+                list.setSelection(code == KeyEvent.KEYCODE_DPAD_DOWN ? 0 : rows.size() - 1);
+            }
+            return true;
+        }
+        if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0 && list.hasFocus() && !rows.isEmpty()) {
             int p = list.getSelectedItemPosition();
             if (code == KeyEvent.KEYCODE_DPAD_DOWN && p == rows.size() - 1) {
-                list.setSelection(0);
+                if (btn) newButton.requestFocus();
+                else list.setSelection(0);
                 return true;
             }
             if (code == KeyEvent.KEYCODE_DPAD_UP && p == 0) {
-                list.setSelection(rows.size() - 1);
+                if (btn) newButton.requestFocus();
+                else list.setSelection(rows.size() - 1);
                 return true;
             }
         }
@@ -644,7 +690,7 @@ public final class MainActivity extends BaseActivity {
         sb.append(Dates.shortDate(t));
         if (Prefs.hebDate(this)) sb.append(" · ").append(Dates.hebShort(t));
         if (n.checkTotal > 0) sb.append(" · ✓ ").append(n.checkDone).append("/").append(n.checkTotal);
-        if (n.remindAt > 0) sb.append(" · תזכורת ").append(Dates.shortDate(n.remindAt));
+        if (n.remindAt > 0) sb.append(" · תזכורת ").append(Dates.when(n.remindAt));
         if (trash && n.folder.length() > 0) {
             Folder f = store.folderByUid(n.folder, true);
             if (f != null) sb.append(" · מ").append(f.name);

@@ -131,9 +131,6 @@ public final class SettingsActivity extends BaseActivity {
         addMoreSections();
 
         section("כללי");
-        row("בדיקת מקשים", "מציג את הקוד של כל מקש שנלחץ", new Runnable() {
-            @Override public void run() { startActivity(new Intent(SettingsActivity.this, KeyTestActivity.class)); }
-        });
         row("עדכון גרסה", "הגרסה המותקנת: " + Updater.current(this), new Runnable() {
             @Override public void run() { Updater.manualCheck(SettingsActivity.this, ui); }
         });
@@ -350,10 +347,10 @@ public final class SettingsActivity extends BaseActivity {
 
     private void about() {
         ui.message("פנקס " + Updater.current(this),
-                "אפליקציית פתקים בעברית למכשירי מקשים (Qin 1S+ ודומיו) ולאנדרואיד חדש, מהמשפחה של \"עוזר אישי\".\n\n"
-                        + "עובדת לבד, בלי רשת ובלי העוזר. כשהעוזר מותקן - אפשר לרשום, לקרוא ולמחוק פתקים בקול.\n\n"
+                "פנקס נועדה לרשום מהר ולמצוא בקלות: רשימות, משימות ורעיונות, עם תזכורות, ובנוחות מלאה במקשים.\n\n"
+                        + "אפליקציית פתקים בעברית למכשירי מקשים (Qin 1S+ ודומיו) ולאנדרואיד חדש, מהמשפחה של \"עוזר אישי\".\n\n"
                         + "מקשים ברשימה: ✱ פתק חדש, # חיפוש, 1-9 קפיצה לפריט, 0 האחרון, אישור ארוך - פעולות, מחיקה - לסל.\n"
-                        + "בעורך: אישור - שמירה, חזרה - שמירה ויציאה, מקש ימני - מחיקת תו.\n\n"
-                        + "קוד פתוח: github.com/YairDaniel11/ozer-notes-android");
+                        + "בעורך: אישור - שמירה, חזרה - מחיקת תו, ובתחילת השורה - שמירה ויציאה.\n\n"
+                        + "עובדת לבד, בלי רשת ובלי העוזר. כשהעוזר מותקן - אפשר לרשום, לקרוא ולמחוק פתקים בקול.");
     }
 }

@@ -30,6 +30,20 @@ final class Dates {
         return d + "/" + (c.get(Calendar.YEAR) % 100);
     }
 
+    /** מועד קרוב עם שעה (לתזכורות): "היום 20:00", "מחר 08:00", "13/12 09:30". */
+    static String when(long ms) {
+        Calendar c = Calendar.getInstance();
+        c.setTimeInMillis(ms);
+        Calendar now = Calendar.getInstance();
+        if (sameDay(c, now)) return "היום " + time(c);
+        Calendar t = (Calendar) now.clone();
+        t.add(Calendar.DAY_OF_MONTH, 1);
+        if (sameDay(c, t)) return "מחר " + time(c);
+        String d = c.get(Calendar.DAY_OF_MONTH) + "/" + (c.get(Calendar.MONTH) + 1);
+        if (c.get(Calendar.YEAR) != now.get(Calendar.YEAR)) d += "/" + (c.get(Calendar.YEAR) % 100);
+        return d + " " + time(c);
+    }
+
     /** יום/חודש/שנה ושעה, למשל "יום ד' 9/12/2026 14:30". */
     static String full(long ms) {
         Calendar c = Calendar.getInstance();

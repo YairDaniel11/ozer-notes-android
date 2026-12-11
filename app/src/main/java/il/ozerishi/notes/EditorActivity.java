@@ -21,14 +21,23 @@ import android.widget.TextView;
 
 /**
  * עורך פתק: כותרת, שורת פרטים וגוף. אישור = שמירה בלי יציאה; חזרה = שמירה ויציאה (או שאלה, לפי ההגדרה);
- * תוכנה ימני = מחיקת התו שלפני הסמן, ובתחילת הטקסט - יציאה. טיוטה נשמרת לבד (Drafts).
+ * תוכנה ימני / חזרה = מחיקת התו שלפני הסמן, ובתחילת השדה - יציאה (גם כשיש טקסט). ביטול שינוי - Undo. טיוטה נשמרת לבד (Drafts).
  */
 public final class EditorActivity extends BaseActivity {
     static final String EXTRA_UID = "uid", EXTRA_FOLDER = "folder", EXTRA_DRAFT = "draft", EXTRA_CURSOR = "cursor", EXTRA_TEXT = "text";
 
     /** שדה טקסט שמודיע על תזוזת הסמן (כדי לעדכן את התווית של המקש הימני). */
     static final class Field extends EditText {
-        Runnable onSelection;
+        Runnable onSelection, onBackAtStart;
+
+        /** חזרה כשהסמן בתחילת השדה (גם כשיש בו טקסט): יציאה. נתפס לפני המקלדת, שאחרת מוחקת. */
+        @Override public boolean onKeyPreIme(int code, KeyEvent e) {
+            if (code == KeyEvent.KEYCODE_BACK && onBackAtStart != null && getSelectionStart() <= 0 && getSelectionEnd() <= 0) {
+                if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) onBackAtStart.run();
+                return true;
+            }
+            return super.onKeyPreIme(code, e);
+        }
 
         Field(Context c) {
             super(c);
@@ -48,6 +57,8 @@ public final class EditorActivity extends BaseActivity {
     private String savedTitle = "", savedBody = "";
     private boolean fromShare, done;
     private final Handler handler = new Handler();
+    final Undo undo = new Undo();
+    private boolean applyingUndo;
     private long lastLimitToast;
 
     private final Runnable draftSaver = new Runnable() {
@@ -82,8 +93,11 @@ public final class EditorActivity extends BaseActivity {
 
         load(b);
 
+        if (note != null) undo.load(this, note.uid, savedTitle.trim(), savedBody);
         TextWatcher w = new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int a, int c, int d) { }
+            @Override public void beforeTextChanged(CharSequence s, int a, int c, int d) {
+                if (!applyingUndo) undo.beforeChange(titleText(), bodyText(), body.getSelectionStart(), System.currentTimeMillis());
+            }
             @Override public void onTextChanged(CharSequence s, int a, int c, int d) { }
             @Override public void afterTextChanged(Editable e) {
                 handler.removeCallbacks(draftSaver);
@@ -100,6 +114,11 @@ public final class EditorActivity extends BaseActivity {
         };
         title.onSelection = sel;
         body.onSelection = sel;
+        Runnable back = new Runnable() {
+            @Override public void run() { onBackPressed(); }
+        };
+        title.onBackAtStart = back;
+        body.onBackAtStart = back;
         View.OnFocusChangeListener fl = new View.OnFocusChangeListener() {
             @Override public void onFocusChange(View v, boolean has) {
                 updateSoftkeys();
@@ -213,6 +232,15 @@ public final class EditorActivity extends BaseActivity {
         body.setSelection(cursor < 0 || cursor > len ? len : cursor);
     }
 
+    @Override protected void onRestoreInstanceState(Bundle b) {
+        applyingUndo = true; // הטקסט שחוזר לשדות אינו "שינוי"
+        try {
+            super.onRestoreInstanceState(b);
+        } finally {
+            applyingUndo = false;
+        }
+    }
+
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putString("uid", note == null ? null : note.uid);
@@ -247,7 +275,7 @@ public final class EditorActivity extends BaseActivity {
             sb.append(Dates.full(note.updated));
             if (Prefs.hebDate(this)) sb.append(" · ").append(Dates.hebFull(note.updated));
             if (note.pinned) sb.append(" · ★");
-            if (note.remindAt > 0) sb.append(" · תזכורת ").append(Dates.shortDate(note.remindAt));
+            if (note.remindAt > 0) sb.append(" · תזכורת ").append(Dates.when(note.remindAt));
         }
         int[] ck = Checklist.count(bodyText());
         if (ck[1] > 0) sb.append(" · ✓ ").append(ck[0]).append("/").append(ck[1]);
@@ -343,11 +371,39 @@ public final class EditorActivity extends BaseActivity {
 
     @Override protected void onPause() {
         handler.removeCallbacks(draftSaver);
-        if (!isFinishing()) writeDraft();
+        if (!isFinishing()) {
+            writeDraft();
+            saveUndo();
+        }
         super.onPause();
     }
 
+    private void saveUndo() {
+        if (note != null) undo.save(this, note.uid, savedTitle.trim(), savedBody);
+    }
+
+    /** ביטול השינוי האחרון (גם כזה שנשמר לפני יציאה). */
+    void undoLast() {
+        Undo.Step s = undo.pop();
+        if (s == null) {
+            toast("אין שינוי לבטל");
+            return;
+        }
+        if (reading) setReading(false);
+        applyingUndo = true;
+        try {
+            title.setText(s.title);
+            body.setText(s.body);
+        } finally {
+            applyingUndo = false;
+        }
+        body.requestFocus();
+        body.setSelection(Math.max(0, Math.min(body.length(), s.cursor)));
+        toast("השינוי בוטל");
+    }
+
     void finishEditing() {
+        saveUndo();
         done = true;
         handler.removeCallbacks(draftSaver);
         Intent r = new Intent();
@@ -418,6 +474,7 @@ public final class EditorActivity extends BaseActivity {
         if (speaker != null && speaker.speaking()) {
             if (e.getAction() == KeyEvent.ACTION_DOWN) {
                 speaker.stop();
+                screenMayDim();
                 toast("ההקראה נעצרה");
             }
             return true;
@@ -440,9 +497,76 @@ public final class EditorActivity extends BaseActivity {
             a.show(ui, "מצב קריאה");
             return;
         }
+        final boolean hasNote = note != null || !titleText().isEmpty() || bodyText().trim().length() > 0;
+        // סדר: מחיקה, תזכורת, העתקה, צבע, שיתוף, SMS, גודל הטקסט - ואחריהם השאר
+        a.add("מחיקה", new Runnable() {
+            @Override public void run() {
+                if (note == null) {
+                    ui.danger("מחיקה", "לוותר על הפתק החדש?", "מחיקה", new Runnable() {
+                        @Override public void run() {
+                            Drafts.clear(EditorActivity.this);
+                            finishEditing();
+                        }
+                    });
+                } else {
+                    NoteActions.delete(EditorActivity.this, note, new Runnable() {
+                        @Override public void run() {
+                            Drafts.clear(EditorActivity.this);
+                            note = null;
+                            finishEditing();
+                        }
+                    });
+                }
+            }
+        });
+        if (hasNote) {
+            a.add(note != null && note.remindAt > 0 ? "תזכורת (" + Dates.when(note.remindAt) + ")" : "תזכורת", new Runnable() {
+                @Override public void run() {
+                    Note n = saved();
+                    if (n != null) NoteActions.remind(EditorActivity.this, n, new Runnable() {
+                        @Override public void run() { updateInfo(); }
+                    });
+                }
+            });
+            a.add("העתקה", new Runnable() {
+                @Override public void run() { NoteActions.copy(EditorActivity.this, current()); }
+            });
+            a.add("צבע", new Runnable() {
+                @Override public void run() {
+                    Note n = saved();
+                    if (n != null) NoteActions.color(EditorActivity.this, n, null);
+                }
+            });
+            a.add("שיתוף", new Runnable() {
+                @Override public void run() { NoteActions.share(EditorActivity.this, current()); }
+            });
+            a.add("שליחה ב-SMS", new Runnable() {
+                @Override public void run() { NoteActions.sms(EditorActivity.this, current()); }
+            });
+        }
+        addTextSize(a);
+        if (undo.canUndo()) a.add("ביטול שינוי אחרון", new Runnable() { @Override public void run() { undoLast(); } });
+        a.add("יציאה בלי שמירה", new Runnable() {
+            @Override public void run() {
+                if (!dirty()) {
+                    Drafts.clear(EditorActivity.this);
+                    finishEditing();
+                    return;
+                }
+                ui.danger("יציאה בלי שמירה", "השינויים שלא נשמרו יימחקו.", "יציאה", new Runnable() {
+                    @Override public void run() {
+                        applyingUndo = true;
+                        title.setText(savedTitle);
+                        body.setText(savedBody);
+                        applyingUndo = false;
+                        Drafts.clear(EditorActivity.this);
+                        finishEditing();
+                    }
+                });
+            }
+        });
         if (canDictate()) a.add("הכתבה", new Runnable() { @Override public void run() { dictate(); } });
         a.add("הקראת הפתק", new Runnable() { @Override public void run() { readAloud(); } });
-        a.add("שמירה", new Runnable() { @Override public void run() { save(false); } });
         a.add("שמירה ויציאה", new Runnable() { @Override public void run() { if (save(true)) finishEditing(); } });
         a.add("רשימת סימון: פריט חדש", new Runnable() {
             @Override public void run() { applyChecklist(Checklist.addItem(bodyText(), body.getSelectionStart())); }
@@ -459,7 +583,7 @@ public final class EditorActivity extends BaseActivity {
             });
         }
         a.add("מצב קריאה", new Runnable() { @Override public void run() { setReading(true); } });
-        if (note != null || !titleText().isEmpty() || bodyText().trim().length() > 0) {
+        if (hasNote) {
             final boolean pinned = note != null && note.pinned;
             a.add(pinned ? "ביטול הצמדה" : "הצמדה לראש הרשימה", new Runnable() {
                 @Override public void run() {
@@ -485,65 +609,7 @@ public final class EditorActivity extends BaseActivity {
                     });
                 }
             });
-            a.add(note != null && note.remindAt > 0 ? "תזכורת (" + Dates.shortDate(note.remindAt) + ")" : "תזכורת", new Runnable() {
-                @Override public void run() {
-                    Note n = saved();
-                    if (n != null) NoteActions.remind(EditorActivity.this, n, new Runnable() {
-                        @Override public void run() { updateInfo(); }
-                    });
-                }
-            });
-            a.add("צבע", new Runnable() {
-                @Override public void run() {
-                    Note n = saved();
-                    if (n != null) NoteActions.color(EditorActivity.this, n, null);
-                }
-            });
-            a.add("שיתוף", new Runnable() {
-                @Override public void run() { NoteActions.share(EditorActivity.this, current()); }
-            });
-            a.add("שליחה ב-SMS", new Runnable() {
-                @Override public void run() { NoteActions.sms(EditorActivity.this, current()); }
-            });
-            a.add("העתקה", new Runnable() {
-                @Override public void run() { NoteActions.copy(EditorActivity.this, current()); }
-            });
         }
-        addTextSize(a);
-        if (dirty() && note != null) {
-            a.add("ביטול השינויים", new Runnable() {
-                @Override public void run() {
-                    ui.danger("ביטול השינויים", "לחזור לנוסח השמור של הפתק?", "ביטול השינויים", new Runnable() {
-                        @Override public void run() {
-                            title.setText(savedTitle);
-                            body.setText(savedBody);
-                            body.setSelection(body.length());
-                            Drafts.clear(EditorActivity.this);
-                        }
-                    });
-                }
-            });
-        }
-        a.add("מחיקה", new Runnable() {
-            @Override public void run() {
-                if (note == null) {
-                    ui.danger("מחיקה", "לוותר על הפתק החדש?", "מחיקה", new Runnable() {
-                        @Override public void run() {
-                            Drafts.clear(EditorActivity.this);
-                            finishEditing();
-                        }
-                    });
-                } else {
-                    NoteActions.delete(EditorActivity.this, note, new Runnable() {
-                        @Override public void run() {
-                            Drafts.clear(EditorActivity.this);
-                            note = null;
-                            finishEditing();
-                        }
-                    });
-                }
-            }
-        });
         a.show(ui, "אפשרויות");
     }
 
@@ -561,6 +627,7 @@ public final class EditorActivity extends BaseActivity {
     }
 
     private void applyChecklist(String[] r) {
+        undo.breakRun();
         body.setText(r[0]);
         int c = Math.max(0, Math.min(r[0].length(), Integer.parseInt(r[1])));
         body.requestFocus();
@@ -648,6 +715,7 @@ public final class EditorActivity extends BaseActivity {
             toast("הגעת למגבלה: " + Limits.MAX_CHARS + " תווים");
             return;
         }
+        undo.breakRun();
         ed.replace(s, en, ins);
         body.requestFocus();
         body.setSelection(Math.min(body.length(), s + ins.length()));
@@ -662,13 +730,23 @@ public final class EditorActivity extends BaseActivity {
         }
         if (speaker == null) speaker = new Speaker(this);
         toast("מקריא. כל מקש עוצר");
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         speaker.speak(text, new Speaker.Listener() {
-            @Override public void onDone() { }
+            @Override public void onDone() {
+                runOnUiThread(new Runnable() {
+                    @Override public void run() { screenMayDim(); }
+                });
+            }
         });
+    }
+
+    private void screenMayDim() {
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
     @Override protected void onStop() {
         if (speaker != null) speaker.stop();
+        screenMayDim();
         super.onStop();
     }
 

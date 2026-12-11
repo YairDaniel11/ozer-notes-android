@@ -18,6 +18,8 @@ abstract class BaseActivity extends Activity implements Softkeys.OnKey {
     Ui ui;
     Softkeys softkeys;
     TextView titleView;
+    /** שורת הכותרת: הכותרת מימין, ומקום לכפתור משמאל (addTitleButton). */
+    LinearLayout titleBar;
     LinearLayout screen;
 
     /** עולה בכל שינוי עיצוב בהגדרות; מסך שנבנה בגרסה קודמת נבנה מחדש כשהוא חוזר לקדמה. */
@@ -48,13 +50,24 @@ abstract class BaseActivity extends Activity implements Softkeys.OnKey {
             titleView.setSingleLine(true);
             titleView.setEllipsize(android.text.TextUtils.TruncateAt.END);
             titleView.setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(6));
-            titleView.setBackgroundColor(ui.surfaceContainer);
-            screen.addView(titleView, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            titleBar = ui.row();
+            titleBar.setBackgroundColor(ui.surfaceContainer);
+            titleBar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            titleBar.addView(titleView, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            screen.addView(titleBar, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
         screen.addView(content, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         softkeys = new Softkeys(this, ui, this);
         screen.addView(softkeys, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         setContentView(screen);
+    }
+
+    /** כפתור בצד שמאל של שורת הכותרת (השורה RTL, ולכן הוא נוסף בסוף). */
+    void addTitleButton(View b) {
+        if (titleBar == null) return;
+        LinearLayout.LayoutParams lp = Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(ui.dp(6), ui.dp(4), ui.dp(6), ui.dp(4));
+        titleBar.addView(b, lp);
     }
 
     void setTitleText(String t) {
