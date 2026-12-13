@@ -42,3 +42,5 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `setBackgroundDrawable` מאפס padding - להגדיר אחרי.
 - `Ui.confirm` מפעיל את onNo גם בביטול (חזרה) - לפעולה הרסנית להשתמש ב-`Ui.danger` או ב-`choose`.
 - קבצים שלא נכנסים למאגר: `.claude/`.
+
+- קוד משותף (תאריך עברי, זמני היום, חגים, גיבוי, PrivateCopy): מקור האמת הוא המאגר ozer-common. לא לשנות עותק כאן לבד: לתקן שם ולהריץ `java tools/DriftCheck.java <ozer-common> <המאגר הזה> --sync`. ה-CI בודק שאין סטייה.
