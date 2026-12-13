@@ -53,4 +53,24 @@ public class BackupTest {
             }
         }
     }
+
+    @Test public void headerAndMessages() throws Exception {
+        String js = Backup.toJson(Collections.<Folder>emptyList(), Collections.<Note>emptyList(), 5, "v2");
+        java.util.Map<String, Object> root = Json.obj(Json.parse(js));
+        assertEquals("il.ozerishi.notes", root.get("app"));
+        assertEquals("v2", root.get("version"));
+        assertEquals(5L, BackupFormat.time(root));
+        String[][] cases = {{"{\"app\":\"il.ozerishi.luach\"}", "אפליקציה אחרת"},
+                {"{\"app\":\"il.ozerishi.notes\",\"format\":99}", "גרסה חדשה"}, {"[]", "לא קובץ גיבוי"}};
+        for (String[] c : cases) {
+            try {
+                Backup.parse(c[0]);
+                fail("התקבל: " + c[0]);
+            } catch (Json.ParseException e) {
+                assertTrue(e.getMessage(), e.getMessage().contains(c[1]));
+            }
+        }
+        // גיבוי ישן עם "exported" עדיין נקרא
+        assertEquals(0, Backup.parse("{\"app\":\"il.ozerishi.notes\",\"format\":1,\"exported\":5}").notes.size());
+    }
 }
