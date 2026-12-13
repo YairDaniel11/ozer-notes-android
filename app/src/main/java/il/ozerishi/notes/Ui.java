@@ -507,17 +507,31 @@ final class Ui {
         e.setText(value);
         e.setSingleLine(true);
         e.setTextColor(onSurface);
-        e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17 * scale);
         if (value != null) e.setSelection(value.length());
         LinearLayout.LayoutParams elp = lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         elp.setMargins(dp(16), 0, dp(16), dp(8));
         inner.addView(e, elp);
         final Dialog d = base(title, inner);
-        TextView ok = filled("שמירה");
+        final TextView ok = filled("שמירה");
         ok.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 d.dismiss();
                 cb.onText(e.getText().toString().trim());
+            }
+        });
+        // תוספת בפנקס: אישור / Enter בתוך השדה = שמירה (כמו בעורך), בלי לרדת קודם לכפתור
+        e.setOnKeyListener(new View.OnKeyListener() {
+            private boolean down; // רק לחיצה שהתחילה בשדה (לא שחרור של מקש שפתח את החלון)
+
+            @Override public boolean onKey(View v, int code, android.view.KeyEvent ev) {
+                if (code != android.view.KeyEvent.KEYCODE_DPAD_CENTER && code != android.view.KeyEvent.KEYCODE_ENTER) return false;
+                if (ev.getAction() == android.view.KeyEvent.ACTION_DOWN) down = true;
+                else if (ev.getAction() == android.view.KeyEvent.ACTION_UP) {
+                    if (down && !ev.isCanceled() && d.isShowing()) ok.performClick();
+                    down = false;
+                }
+                return true;
             }
         });
         if (altLabel != null) {

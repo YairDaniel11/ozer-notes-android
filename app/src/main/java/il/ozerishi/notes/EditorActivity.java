@@ -80,7 +80,9 @@ public final class EditorActivity extends BaseActivity {
         title.setFilters(new InputFilter[]{new InputFilter.LengthFilter(Limits.MAX_TITLE)});
         col.addView(title, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         info = ui.text("", 12, ui.onSurfaceVariant, false);
-        info.setSingleLine(true);
+        // במסך צר שורת הפרטים (תאריך, תזכורת, ספירה) לא נכנסת בשורה אחת: עד שתי שורות, ואז "…"
+        info.setMaxLines(2);
+        info.setEllipsize(android.text.TextUtils.TruncateAt.END);
         info.setPadding(ui.dp(6), ui.dp(2), ui.dp(6), ui.dp(4));
         col.addView(info);
         body = field(true);

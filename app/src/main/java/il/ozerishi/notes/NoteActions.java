@@ -24,7 +24,10 @@ final class NoteActions {
         x.add("פתיחה", new Runnable() { @Override public void run() { a.openNote(n.uid, -1); } });
         x.add("שינוי כותרת", new Runnable() { @Override public void run() { rename(a, n, null); } });
         x.add(n.pinned ? "ביטול הצמדה" : "הצמדה לראש הרשימה", new Runnable() {
-            @Override public void run() { store.setPinned(n.uid, !n.pinned); }
+            @Override public void run() {
+                store.setPinned(n.uid, !n.pinned);
+                a.toast(n.pinned ? "ההצמדה בוטלה" : "הוצמד");
+            }
         });
         x.add("העברה לתיקייה", new Runnable() {
             @Override public void run() {
@@ -51,6 +54,7 @@ final class NoteActions {
             @Override public void onChoose(int i) {
                 NoteStore.get(a).setColor(n.uid, i);
                 n.color = i;
+                a.toast(i == 0 ? "הצבע הוסר" : "צבע: " + Colors.NAMES[i]);
                 if (after != null) after.run();
             }
         });
@@ -148,7 +152,10 @@ final class NoteActions {
     static void newFolder(final BaseActivity a, final FolderChosen then) {
         a.ui.input("שם התיקייה", "", new Ui.OnText() {
             @Override public void onText(String name) {
-                if (name.length() == 0) return;
+                if (name.length() == 0) {
+                    a.toast("לא הוקלד שם. התיקייה לא נוצרה");
+                    return;
+                }
                 try {
                     Folder f = NoteStore.get(a).createFolder(name);
                     if (then != null) then.onFolder(f.uid);

@@ -117,6 +117,7 @@ final class ReminderPicker {
         if (Build.VERSION.SDK_INT >= 17) row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER);
         String[] seps = {"/", "/", "  ", ":", ""};
+        final String[] names = {"יום", "חודש", "שנה", "שעה", "דקה"};
 
         final Runnable refresh = new Runnable() {
             @Override public void run() {
@@ -155,6 +156,7 @@ final class ReminderPicker {
             s.view.setBackgroundDrawable(ui.states(ui.surfaceContainer, ui.onSurface, 10));
             s.view.setPadding(ui.dp(6), ui.dp(8), ui.dp(6), ui.dp(8));
             s.view.setMinWidth(ui.dp(s.width == 4 ? 64 : 42));
+            s.view.setContentDescription(names[i]);
             final int idx = i;
             s.view.setOnFocusChangeListener(new View.OnFocusChangeListener() {
                 @Override public void onFocusChange(View v, boolean has) {
@@ -201,7 +203,13 @@ final class ReminderPicker {
             row.addView(s.view, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             if (seps[i].length() > 0) row.addView(ui.text(seps[i], 20, ui.onSurfaceVariant, true));
         }
-        box.addView(row, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        // במסך צר (240 פיקסלים, או טקסט גדול) חמשת השדות לא נכנסים: גלילה אופקית, שעוקבת אחרי השדה הממוקד
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(a);
+        if (Build.VERSION.SDK_INT >= 17) hs.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        hs.setFillViewport(true);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.addView(row, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        box.addView(hs, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         TextView help = ui.text("חצים למעלה/למטה - שינוי, ספרות - הקלדה, ימינה/שמאלה - מעבר, אישור - קביעה", 12, ui.onSurfaceVariant, false);
         help.setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(4));
@@ -224,6 +232,8 @@ final class ReminderPicker {
             }
         };
         minus.setTag("minus");
+        plus.setContentDescription("הגדלת השדה");
+        minus.setContentDescription("הקטנת השדה");
         plus.setOnClickListener(step);
         minus.setOnClickListener(step);
         ok.setOnClickListener(new View.OnClickListener() {

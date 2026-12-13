@@ -18,6 +18,8 @@ public final class SettingsActivity extends BaseActivity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        // אחרי שינוי עיצוב המסך נבנה מחדש (recreate): המיקוד חוזר לאותה שורה ולא קופץ לראש
+        if (b != null) focusIndex = b.getInt("focusIndex");
         ScrollView sv = new ScrollView(this);
         list = ui.column();
         list.setPadding(0, 0, 0, ui.dp(12));
@@ -30,6 +32,11 @@ public final class SettingsActivity extends BaseActivity {
     @Override protected void onResume() {
         super.onResume();
         build();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putInt("focusIndex", focusIndex);
     }
 
     @Override void onSoftLeft() {
