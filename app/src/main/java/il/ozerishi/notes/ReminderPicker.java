@@ -249,7 +249,7 @@ final class ReminderPicker {
         steps.addView(plus, gap);
         steps.addView(minus, gap);
         box.addView(steps);
-        LinearLayout bar = ui.buttonBar(ok, cancel);
+        LinearLayout bar = ui.pair(ok, cancel);
         bar.setPadding(ui.dp(4), ui.dp(8), ui.dp(4), 0);
         box.addView(bar);
 

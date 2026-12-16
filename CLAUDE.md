@@ -9,7 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## עקרונות
 - עובדת לגמרי לבד: בלי העוזר, בלי רשת (רק עדכון גרסה) ובלי root. שום כפתור לא תלוי בעוזר: הכתבה מופיעה רק כשמישהו עונה ל-`RECOGNIZE_SPEECH`.
 - NoteBook המקורי קנייני (SPRD): כותבים מאפס. הקוד המפוענח משמש רק להבנת התנהגות ונתונים, ולא נכנס למאגר.
-- קוד משותף מועתק ולא ספרייה: `Ui`, `Files`, `Updater`, `HebDate` (+`HebDateTest`) - מ-ozer-ishi-android, commit 9f4977b (הערה בראש כל קובץ). תיקון באחד - לבדוק בעוזר ובשאר האפליקציות הנלוות. שינויים מקומיים: `Ui.danger` (מיקוד על "ביטול"), `Ui.buttonBar` (כללי הכפתורים), `Ui.choose` עם selected < 0 = תפריט בלי עיגולים; `Files` מקוצר; `Updater` מול המאגר הזה ו-authority `il.ozerishi.notes.apk`.
+- קוד משותף מועתק ולא ספרייה: `Ui`, `Files`, `Updater`, `HebDate` (+`HebDateTest`) - מ-ozer-ishi-android, commit 9f4977b (הערה בראש כל קובץ). תיקון באחד - לבדוק בעוזר ובשאר האפליקציות הנלוות. שינויים מקומיים: `Ui.danger` (מיקוד על "ביטול"), `Ui.pair/trio/single` (כללי הכפתורים), `Ui.choose` עם selected < 0 = תפריט בלי עיגולים; `Files` מקוצר; `Updater` מול המאגר הזה ו-authority `il.ozerishi.notes.apk`.
 
 ## בנייה
 - רק ב-GitHub Actions (`.github/workflows/build.yml`). לא לבנות מקומית ולא להוריד SDK/JDK/Gradle. job `test` (`gradle testDebugUnitTest`, JUnit 4 ב-`app/src/test`) ואחריו `app` (`gradle assembleDebug`).
@@ -33,9 +33,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - ייבוא: `OzerImport` (`Ozer/notes.txt`, פעם אחת בפתיחה הראשונה; uid `ozer-<ms>-<hash>`), `StockImport` (המקורית `com.sprd.note`: טבלת `items`; ב-root מעתיקים את המסד למטמון, בלי root - `Ozer/Notes.db`; uid `sprd-<id>-<hash>`; הכול בעסקה אחת).
 
 ## כללי ממשק (קבועים, מהמשתמש)
-- בכל מסך ודיאלוג: כפתור האישור / שמירה / קביעה **משמאל**, וכפתור הביטול **מימין**.
-- בכל מסך אישור: שני הכפתורים מתחלקים **חצי-חצי** על פני רוחב החלון.
-- שניהם דרך `Ui.buttonBar(confirm, cancel)` (שורה LTR בכוונה, weight 1 לכל כפתור). לא לבנות שורת כפתורים ידנית. כפתור יחיד של ביטול (חלון התקדמות) - מימין.
+- **אישור/המשך/שמירה/קביעה - תמיד בצד שמאל. ביטול/חזרה - תמיד בצד ימין.**
+- **בכל דיאלוג ומסך עם שורת כפתורים הכפתורים מתחלקים שווה בשווה על כל רוחב החלון** - גם כפתור יחיד (סגירה/ביטול/חזרה) נמתח על כל הרוחב.
+- הכול דרך `Ui`: `pair(ok, cancel)` (חצי-חצי), `trio(ok, middle, cancel)` (שליש-שליש, הפעולה הנוספת באמצע), `single(b)`. השורה LTR בכוונה והכפתורים נוספים משמאל לימין, כך שהסדר נכון גם מתחת ל-API 17 (שונה מהלוח, ששם השורה RTL). אסור לבנות שורת כפתורים ידנית.
 
 ## מלכודות
 - `nextFocusLeft/Right` פיזיים ולא מתהפכים ב-RTL. סרגל המקשים LTR בכוונה (מקש שמאלי = תווית שמאלית).
