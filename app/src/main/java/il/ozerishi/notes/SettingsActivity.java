@@ -11,11 +11,15 @@ import android.widget.TextView;
 
 /** הגדרות: שורות שעוברים ביניהן בחצים, ואישור משנה את הערך. */
 public final class SettingsActivity extends BaseActivity {
+    /** בחירת קובץ גיבוי בבוחר הקבצים של המערכת. */
+    private static final int REQ_RESTORE_FILE = 10;
     private LinearLayout list;
     private int focusIndex;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        // אחרי שינוי עיצוב המסך נבנה מחדש (recreate): המיקוד חוזר לאותה שורה ולא קופץ לראש
+        if (b != null) focusIndex = b.getInt("focusIndex");
         ScrollView sv = new ScrollView(this);
         list = ui.column();
         list.setPadding(0, 0, 0, ui.dp(12));
@@ -28,6 +32,11 @@ public final class SettingsActivity extends BaseActivity {
     @Override protected void onResume() {
         super.onResume();
         build();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putInt("focusIndex", focusIndex);
     }
 
     @Override void onSoftLeft() {
@@ -180,6 +189,11 @@ public final class SettingsActivity extends BaseActivity {
                 });
             }
         });
+        row("שחזור מקובץ אחר", "בחירת קובץ גיבוי, למשל מ-Documents/Ozer אחרי התקנה מחדש", new Runnable() {
+            @Override public void run() {
+                if (!SharedBackup.pick(SettingsActivity.this, REQ_RESTORE_FILE)) ui.message("שחזור", "אין במכשיר אפליקציה לבחירת קבצים.");
+            }
+        });
         row("ייצוא לקובץ טקסט", Backup.exportFile(this).getAbsolutePath(), new Runnable() {
             @Override public void run() {
                 withStorage(new Runnable() {
@@ -316,11 +330,34 @@ public final class SettingsActivity extends BaseActivity {
         }).start();
     }
 
+    @Override protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_RESTORE_FILE || res != RESULT_OK || data == null || data.getData() == null) return;
+        try {
+            final String text = SharedBackup.readPicked(this, data.getData());
+            Backup.Parsed p = Backup.parse(text); // בדיקה לפני השאלה
+            ui.confirm("שחזור מקובץ", "בקובץ " + p.notes.size() + " פתקים. השחזור ממזג לפי פתק: הגרסה המעודכנת יותר נשמרת, ושום דבר לא נמחק.",
+                    "שחזור", "ביטול", new Runnable() {
+                @Override public void run() {
+                    try {
+                        int[] r = Backup.restoreText(SettingsActivity.this, text);
+                        ui.message("שחזור", "נוספו " + r[0] + " פתקים, עודכנו " + r[1] + ", ללא שינוי " + r[2] + ".");
+                    } catch (Throwable t) {
+                        ui.message("שחזור", "השחזור נכשל, ושום דבר לא השתנה: " + t.getMessage());
+                    }
+                }
+            }, null);
+        } catch (Throwable t) {
+            ui.message("שחזור", "השחזור נכשל, ושום דבר לא השתנה: " + t.getMessage());
+        }
+    }
+
     private void restore() {
         final java.io.File f = Backup.file(this);
-        final java.io.File prev = new java.io.File(f.getParentFile(), "notes-backup.prev.json");
+        final java.io.File prev = Backup.prevFile(this);
         if (!f.isFile() && !prev.isFile()) {
-            ui.message("שחזור", "לא נמצא קובץ גיבוי ב:\n" + f.getAbsolutePath());
+            ui.message("שחזור", "לא נמצא קובץ גיבוי ב:\n" + f.getAbsolutePath()
+                    + "\n\nאפשר לבחור קובץ ב\"שחזור מקובץ אחר\".");
             return;
         }
         java.util.List<String> names = new java.util.ArrayList<>();

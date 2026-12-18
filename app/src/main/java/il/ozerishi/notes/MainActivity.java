@@ -89,11 +89,17 @@ public final class MainActivity extends BaseActivity {
                 return true;
             }
         });
-        content.addView(list, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-        empty = ui.text("", 15, ui.onSurfaceVariant, false);
+        // הודעת "ריק" מעל הרשימה (ולא בתחתית המסך, ליד סרגל המקשים)
+        empty = ui.text("", trash ? 22 : 15, ui.onSurfaceVariant, false);
         empty.setPadding(ui.dp(18), ui.dp(12), ui.dp(18), ui.dp(12));
         empty.setVisibility(View.GONE);
+        if (trash) {
+            // סל ריק: כיתוב גדול, ממורכז, בחלק העליון של המסך
+            empty.setGravity(android.view.Gravity.CENTER);
+            empty.setPadding(ui.dp(18), ui.dp(40), ui.dp(18), ui.dp(12));
+        }
         content.addView(empty);
+        content.addView(list, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         setScreen("פנקס", content);
         if (!trash) {
             newButton = ui.filled("+ פתק חדש");
@@ -166,8 +172,11 @@ public final class MainActivity extends BaseActivity {
         if (pos < 0) pos = Math.max(0, Math.min(oldPos, rows.size() - 1));
         if (rows.size() > 0) list.setSelection(pos);
 
-        empty.setVisibility(trash && rows.isEmpty() ? View.VISIBLE : View.GONE);
-        empty.setText("הסל ריק");
+        empty.setVisibility(rows.isEmpty() ? View.VISIBLE : View.GONE);
+        if (trash) empty.setText("הסל ריק");
+        else if (selecting != SEL_NONE) empty.setText("אין פתקים לסימון");
+        else if (folder.length() > 0) empty.setText("התיקייה ריקה. ✱ - פתק חדש בתיקייה.");
+        else empty.setText("אין עדיין פתקים. ✱ - פתק חדש, או אישור על \"+ פתק חדש\" למעלה.");
         if (newButton != null) {
             newButton.setVisibility(selecting == SEL_NONE ? View.VISIBLE : View.GONE);
             if (rows.isEmpty() && selecting == SEL_NONE && list.hasFocus()) newButton.requestFocus();
@@ -348,7 +357,6 @@ public final class MainActivity extends BaseActivity {
             return;
         }
         final Row r = selectedRow();
-        a.add("פתק חדש  ✱", new Runnable() { @Override public void run() { newNote(); } });
         if (r != null && r.type != T_NEW && !onNewButton()) {
             final int pos = list.getSelectedItemPosition();
             a.add("פעולות על הפריט", new Runnable() { @Override public void run() { itemMenu(pos); } });
@@ -484,7 +492,10 @@ public final class MainActivity extends BaseActivity {
     private void renameFolder(final Folder f) {
         ui.input("שם חדש לתיקייה", f.name, new Ui.OnText() {
             @Override public void onText(String name) {
-                if (name.length() == 0) return;
+                if (name.length() == 0) {
+                    toast("לא הוקלד שם. השם לא השתנה");
+                    return;
+                }
                 try {
                     store.renameFolder(f.uid, name);
                 } catch (Limits.Exceeded e) {
@@ -498,7 +509,7 @@ public final class MainActivity extends BaseActivity {
         int n = 0;
         for (Folder x : store.folders()) if (x.uid.equals(f.uid)) n = x.count;
         ui.danger("מחיקת תיקייה", "התיקייה \"" + f.name + "\"" + (n > 0 ? " ו-" + n + " הפתקים שבה" : "")
-                + " יועברו לסל המחזור. אפשר לשחזר משם.", "מחיקה", new Runnable() {
+                + (n > 0 ? " יועברו" : " תועבר") + " לסל המחזור. אפשר לשחזר משם.", "מחיקה", new Runnable() {
             @Override public void run() {
                 store.trashFolder(f.uid);
                 toast("הועבר לסל");
@@ -595,7 +606,8 @@ public final class MainActivity extends BaseActivity {
 
     private void deleteSelected() {
         final Row r = selectedRow();
-        if (r == null || selecting != SEL_NONE) return;
+        // המיקוד על "פתק חדש": אין פריט מסומן לעין, ולא מוחקים את מה שנבחר ברשימה ברקע
+        if (r == null || selecting != SEL_NONE || onNewButton()) return;
         if (trash) {
             trashMenu(r);
         } else if (r.type == T_FOLDER) {

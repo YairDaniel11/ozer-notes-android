@@ -109,7 +109,7 @@ public final class SearchActivity extends BaseActivity {
     private void updateStatus() {
         String scope = onlyFolder ? "בתיקייה הנוכחית" : "בכל התיקיות";
         if (lastQ.length() == 0) status.setText("חיפוש בכותרת ובתוכן, " + scope + ". חץ למטה - לתוצאות.");
-        else status.setText(results.isEmpty() ? "לא נמצא (" + scope + ")" : results.size() + (results.size() >= 200 ? "+" : "") + " תוצאות, " + scope);
+        else status.setText(results.isEmpty() ? "לא נמצא (" + scope + ")" : (results.size() == 1 ? "תוצאה אחת" : results.size() + (results.size() >= 200 ? "+" : "") + " תוצאות") + ", " + scope);
     }
 
     private void updateSoftkeys() {

@@ -12,7 +12,9 @@ import java.util.Map;
 /**
  * גיבוי JSON (Ozer/notes-backup.json, כל הפתקים והתיקיות כולל הסל, עם uid), שחזור במיזוג לפי uid
  * (הגרסה המעודכנת יותר נשמרת), וייצוא קריא לקובץ טקסט (Ozer/notes-export.txt).
- * הגיבוי הקודם נשמר כ-notes-backup.prev.json. גיבוי אוטומטי - פעם בשבוע בפתיחת האפליקציה.
+ * הכותרת, הגיבוי הקודם (notes-backup.prev.json, לא נדרס בגיבוי עם פחות פתקים) ודחיית קובץ זר או גרסה חדשה -
+ * לפי BackupFormat, כמו בשאר האפליקציות. באנדרואיד 10+ נשמר גם עותק ב-Documents/Ozer (SharedBackup).
+ * גיבוי אוטומטי - פעם בשבוע בפתיחת האפליקציה.
  */
 final class Backup {
     private Backup() {}
@@ -21,8 +23,14 @@ final class Backup {
     static final int FORMAT = 1;
     private static final long WEEK = 7L * 24 * 3600 * 1000;
 
+    static final String FILE = "notes-backup.json";
+
     static File file(Context c) {
-        return new File(Files.dataDir(c), "notes-backup.json");
+        return new File(Files.dataDir(c), FILE);
+    }
+
+    static File prevFile(Context c) {
+        return new File(Files.dataDir(c), BackupFormat.prevName(FILE));
     }
 
     static File exportFile(Context c) {
@@ -43,10 +51,15 @@ final class Backup {
     }
 
     static String toJson(List<Folder> folders, List<Note> notes, long now) {
+        return toJson(folders, notes, now, "");
+    }
+
+    static String toJson(List<Folder> folders, List<Note> notes, long now, String version) {
         List<String> fs = new ArrayList<>(), ns = new ArrayList<>();
         for (Folder f : folders) fs.add(folderJson(f));
         for (Note n : notes) ns.add(noteJson(n));
-        return new Json.Obj().put("app", APP).put("format", FORMAT).put("exported", now)
+        return new Json.Obj().put("app", APP).put("format", FORMAT).put("version", version)
+                .put("date", BackupFormat.dateText(now)).put("time", now)
                 .raw("folders", Json.array(fs)).raw("notes", Json.array(ns)).toString();
     }
 
@@ -73,9 +86,18 @@ final class Backup {
 
     /** קריאת קובץ גיבוי. קובץ פגום או של אפליקציה אחרת - חריגה עם הודעה בעברית, בלי לגעת בנתונים. */
     static Parsed parse(String json) throws Json.ParseException {
-        Map<String, Object> root = Json.obj(Json.parse(json));
-        if (root == null || !APP.equals(Json.str(root, "app", ""))) throw new Json.ParseException("זה לא קובץ גיבוי של פנקס");
-        if (Json.lng(root, "format", 0) > FORMAT) throw new Json.ParseException("הגיבוי נוצר בגרסה חדשה יותר של פנקס - כדאי לעדכן");
+        Map<String, Object> root;
+        try {
+            root = Json.obj(Json.parse(json));
+        } catch (Json.ParseException e) {
+            throw new Json.ParseException("זה לא קובץ גיבוי של פנקס.");
+        }
+        if (root == null) throw new Json.ParseException("זה לא קובץ גיבוי של פנקס.");
+        try {
+            BackupFormat.check(root.get("app"), root.get("format"), APP, FORMAT, "פנקס", false);
+        } catch (IllegalArgumentException e) {
+            throw new Json.ParseException(e.getMessage());
+        }
         Parsed p = new Parsed();
         for (Object o : Json.list(root.get("folders"))) {
             Map<String, Object> m = Json.obj(o);
@@ -96,23 +118,38 @@ final class Backup {
 
     // ---------- קבצים ----------
 
+    /** כמה פתקים בקובץ, או -1 אם אין/לא קריא. */
+    static int count(File f) {
+        try {
+            return f.isFile() ? parse(Files.readUtf8(f)).notes.size() : -1;
+        } catch (Throwable t) {
+            return -1;
+        }
+    }
+
     static synchronized File write(Context c) throws IOException {
         NoteStore s = NoteStore.get(c);
-        String json = toJson(s.allFolders(), s.all(true), System.currentTimeMillis());
+        String json = toJson(s.allFolders(), s.all(true), System.currentTimeMillis(), Updater.current(c));
         File f = file(c);
-        if (f.isFile()) {
-            File prev = new File(f.getParentFile(), "notes-backup.prev.json");
+        File prev = prevFile(c);
+        if (BackupFormat.rotate(count(f), count(prev))) {
             prev.delete();
             f.renameTo(prev);
         }
         Files.writeAtomic(f, json);
+        SharedBackup.saveCopy(c, FILE, json);
         Prefs.setLastBackup(c, System.currentTimeMillis());
         return f;
     }
 
     /** {נוספו, עודכנו, דולגו}. */
     static int[] restore(Context c, File f) throws IOException, Json.ParseException {
-        final Parsed p = parse(Files.readUtf8(f));
+        return restoreText(c, Files.readUtf8(f));
+    }
+
+    /** שחזור מטקסט של קובץ גיבוי (למשל קובץ שנבחר בבוחר הקבצים). */
+    static int[] restoreText(Context c, String text) throws Json.ParseException {
+        final Parsed p = parse(text);
         final NoteStore s = NoteStore.get(c);
         final int[] r = new int[3];
         s.batch(new Runnable() {
