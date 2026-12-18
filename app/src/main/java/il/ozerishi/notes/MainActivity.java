@@ -90,9 +90,14 @@ public final class MainActivity extends BaseActivity {
             }
         });
         // הודעת "ריק" מעל הרשימה (ולא בתחתית המסך, ליד סרגל המקשים)
-        empty = ui.text("", 15, ui.onSurfaceVariant, false);
+        empty = ui.text("", trash ? 22 : 15, ui.onSurfaceVariant, false);
         empty.setPadding(ui.dp(18), ui.dp(12), ui.dp(18), ui.dp(12));
         empty.setVisibility(View.GONE);
+        if (trash) {
+            // סל ריק: כיתוב גדול, ממורכז, בחלק העליון של המסך
+            empty.setGravity(android.view.Gravity.CENTER);
+            empty.setPadding(ui.dp(18), ui.dp(40), ui.dp(18), ui.dp(12));
+        }
         content.addView(empty);
         content.addView(list, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         setScreen("פנקס", content);
@@ -352,7 +357,6 @@ public final class MainActivity extends BaseActivity {
             return;
         }
         final Row r = selectedRow();
-        a.add("פתק חדש  ✱", new Runnable() { @Override public void run() { newNote(); } });
         if (r != null && r.type != T_NEW && !onNewButton()) {
             final int pos = list.getSelectedItemPosition();
             a.add("פעולות על הפריט", new Runnable() { @Override public void run() { itemMenu(pos); } });
@@ -505,7 +509,7 @@ public final class MainActivity extends BaseActivity {
         int n = 0;
         for (Folder x : store.folders()) if (x.uid.equals(f.uid)) n = x.count;
         ui.danger("מחיקת תיקייה", "התיקייה \"" + f.name + "\"" + (n > 0 ? " ו-" + n + " הפתקים שבה" : "")
-                + " יועברו לסל המחזור. אפשר לשחזר משם.", "מחיקה", new Runnable() {
+                + (n > 0 ? " יועברו" : " תועבר") + " לסל המחזור. אפשר לשחזר משם.", "מחיקה", new Runnable() {
             @Override public void run() {
                 store.trashFolder(f.uid);
                 toast("הועבר לסל");
