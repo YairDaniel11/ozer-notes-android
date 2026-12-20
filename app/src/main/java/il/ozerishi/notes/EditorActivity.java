@@ -539,7 +539,7 @@ public final class EditorActivity extends BaseActivity {
         }
         final boolean hasNote = note != null || !titleText().isEmpty() || bodyText().trim().length() > 0;
         // הסדר מהמשתמש: שמירה ויציאה, יציאה בלי שמירה, מחיקה, הכתבה, הקראה, תזכורת, צבע, ביטול שינוי,
-        // העתקה, שיתוף (כולל SMS), הצמדה, העברה לתיקייה, ורשימת סימון. גודל הטקסט - בהגדרות.
+        // העתקה, הדבקה, שיתוף (כולל SMS), הצמדה, העברה לתיקייה, ורשימת סימון. גודל הטקסט - בהגדרות.
         a.add("שמירה ויציאה", new Runnable() { @Override public void run() { if (save(true)) finishEditing(); } });
         a.add("יציאה בלי שמירה", new Runnable() {
             @Override public void run() {
@@ -603,6 +603,12 @@ public final class EditorActivity extends BaseActivity {
             a.add("העתקה", new Runnable() {
                 @Override public void run() { NoteActions.copy(EditorActivity.this, current()); }
             });
+        }
+        final EditText pasteTo = getCurrentFocus() == title ? title : body;
+        a.add("הדבקה", new Runnable() {
+            @Override public void run() { pasteFromClipboard(pasteTo, 0); }
+        });
+        if (hasNote) {
             a.add("שיתוף", new Runnable() {
                 @Override public void run() { NoteActions.shareMenu(EditorActivity.this, current()); }
             });
@@ -740,6 +746,38 @@ public final class EditorActivity extends BaseActivity {
         String t = Dictation.apply(r.get(0).trim());
         if (t.trim().length() == 0 && t.indexOf('\n') < 0) return;
         insertAtCursor(t);
+    }
+
+    /**
+     * הדבקה מהלוח במקום הסמן (כמו בשליחה קלה): באנדרואיד 10+ הלוח נקרא רק כשהחלון בפוקוס, ומיד אחרי סגירת
+     * התפריט הפוקוס עוד לא חזר - לכן ממתינים רגע ומנסים שוב לפני שמודיעים שאין מה להדביק. עובד גם ב-4.4.
+     */
+    void pasteFromClipboard(final EditText target, final int attempt) {
+        CharSequence t = NoteActions.clipText(this);
+        if (t == null || t.length() == 0) {
+            if (attempt < 2) {
+                handler.postDelayed(new Runnable() {
+                    @Override public void run() { if (!done) pasteFromClipboard(target, attempt + 1); }
+                }, 250);
+                return;
+            }
+            toast("אין טקסט בלוח");
+            return;
+        }
+        String text = t.toString();
+        if (target == title) text = text.replace('\n', ' ');
+        Editable ed = target.getText();
+        int s = Math.max(0, Math.min(target.getSelectionStart(), target.getSelectionEnd()));
+        int en = Math.max(s, Math.max(target.getSelectionStart(), target.getSelectionEnd()));
+        if (target == body && ed.length() - (en - s) + text.length() > Limits.MAX_CHARS) {
+            toast("הגעת למגבלה: " + Limits.MAX_CHARS + " תווים");
+            return;
+        }
+        undo.breakRun();
+        ed.replace(s, en, text);
+        target.requestFocus();
+        target.setSelection(Math.min(target.length(), s + text.length()));
+        toast("הודבק");
     }
 
     /** הוספת טקסט במקום הסמן בגוף, עם רווח אם צריך. */

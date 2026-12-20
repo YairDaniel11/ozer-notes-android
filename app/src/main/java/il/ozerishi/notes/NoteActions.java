@@ -93,6 +93,26 @@ final class NoteActions {
         a.toast("הועתק");
     }
 
+    /** הטקסט שבלוח, או null אם אין (כמו ב-PasteEditText של שליחה קלה; ClipboardManager קיים מ-API 11). */
+    static CharSequence clipText(android.content.Context c) {
+        try {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) c.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+            if (cm == null) return null;
+            android.content.ClipData cd = cm.getPrimaryClip();
+            if (cd == null) return null;
+            for (int i = 0; i < cd.getItemCount(); i++) {
+                android.content.ClipData.Item it = cd.getItemAt(i);
+                if (it.getText() != null) return it.getText();
+                if (it.getUri() == null) {
+                    CharSequence s = it.coerceToText(c);
+                    if (s != null && s.length() > 0) return s;
+                }
+            }
+        } catch (RuntimeException ignored) {
+        }
+        return null;
+    }
+
     /** שליחה ב-SMS: אפליקציית ההודעות נפתחת עם הטקסט, ובוחרים בה את הנמען (בלי הרשאת SMS). */
     static void sms(BaseActivity a, Note n) {
         Intent i = new Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:"));

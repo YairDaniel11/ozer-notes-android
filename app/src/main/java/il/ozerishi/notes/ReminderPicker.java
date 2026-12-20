@@ -143,6 +143,8 @@ final class ReminderPicker {
             }
         };
 
+        // בקצוות השורה: שמאלה מהיום - "קביעה", ימינה מהדקה - "ביטול" (למטה בשדה משנה את הערך)
+        final View[] edge = new View[2];
         for (int i = 0; i < 5; i++) {
             final Spin s = new Spin();
             s.value = spec[i][0];
@@ -169,6 +171,14 @@ final class ReminderPicker {
                         return code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN
                                 || (code >= KeyEvent.KEYCODE_0 && code <= KeyEvent.KEYCODE_9)
                                 || code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER;
+                    }
+                    if (code == KeyEvent.KEYCODE_DPAD_LEFT && idx == 0 && edge[0] != null) {
+                        edge[0].requestFocus();
+                        return true;
+                    }
+                    if (code == KeyEvent.KEYCODE_DPAD_RIGHT && idx == 4 && edge[1] != null) {
+                        edge[1].requestFocus();
+                        return true;
                     }
                     if (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN) {
                         int dlt = code == KeyEvent.KEYCODE_DPAD_UP ? 1 : -1;
@@ -211,7 +221,7 @@ final class ReminderPicker {
         hs.addView(row, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         box.addView(hs, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        TextView help = ui.text("חצים למעלה/למטה - שינוי, ספרות - הקלדה, ימינה/שמאלה - מעבר, אישור - קביעה", 12, ui.onSurfaceVariant, false);
+        TextView help = ui.text("חצים למעלה/למטה - שינוי, ספרות - הקלדה, ימינה/שמאלה - מעבר (ובקצה - לכפתורים), אישור - קביעה", 12, ui.onSurfaceVariant, false);
         help.setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(4));
         box.addView(help);
 
@@ -249,6 +259,8 @@ final class ReminderPicker {
         steps.addView(plus, gap);
         steps.addView(minus, gap);
         box.addView(steps);
+        edge[0] = ok;
+        edge[1] = cancel;
         LinearLayout bar = ui.pair(ok, cancel);
         bar.setPadding(ui.dp(4), ui.dp(8), ui.dp(4), 0);
         box.addView(bar);
