@@ -28,13 +28,27 @@ public final class EditorActivity extends BaseActivity {
 
     /** שדה טקסט שמודיע על תזוזת הסמן (כדי לעדכן את התווית של המקש הימני). */
     static final class Field extends EditText {
-        Runnable onSelection, onBackAtStart;
+        Runnable onSelection;
+        /** מקבל את לחיצת החזרה שהתחילה כשהסמן כבר היה בתחילת השדה (כל האירועים שלה, עד השחרור). */
+        BackAtStart onBackAtStart;
+        /** הלחיצה הנוכחית על חזרה התחילה כשהסמן בתחילת השדה. */
+        private boolean downAtStart;
 
-        /** חזרה כשהסמן בתחילת השדה (גם כשיש בו טקסט): יציאה. נתפס לפני המקלדת, שאחרת מוחקת. */
+        /**
+         * חזרה במקלדת המקשים = מחיקת התו שלפני הסמן (המקלדת מוחקת בלחיצה). רק לחיצה ש<b>התחילה</b> כשהסמן
+         * כבר בתחילת השדה נתפסת כאן, לפני המקלדת, ועוברת לעורך (הסבר / יציאה בהחזקה). פעם הבדיקה הייתה
+         * גם בשחרור, ולכן מחיקת התו הראשון יצאה מהפתק: הלחיצה מחקה אותו, והשחרור כבר מצא את הסמן בתחילה.
+         */
         @Override public boolean onKeyPreIme(int code, KeyEvent e) {
-            if (code == KeyEvent.KEYCODE_BACK && onBackAtStart != null && getSelectionStart() <= 0 && getSelectionEnd() <= 0) {
-                if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) onBackAtStart.run();
-                return true;
+            if (code == KeyEvent.KEYCODE_BACK && onBackAtStart != null) {
+                if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
+                    downAtStart = getSelectionStart() <= 0 && getSelectionEnd() <= 0;
+                }
+                if (downAtStart) {
+                    if (e.getAction() == KeyEvent.ACTION_UP) downAtStart = false;
+                    onBackAtStart.onKey(this, e);
+                    return true;
+                }
             }
             return super.onKeyPreIme(code, e);
         }
@@ -47,6 +61,10 @@ public final class EditorActivity extends BaseActivity {
             super.onSelectionChanged(s, e);
             if (onSelection != null) onSelection.run();
         }
+    }
+
+    interface BackAtStart {
+        void onKey(EditText field, KeyEvent e);
     }
 
     NoteStore store;
@@ -116,8 +134,25 @@ public final class EditorActivity extends BaseActivity {
         };
         title.onSelection = sel;
         body.onSelection = sel;
-        Runnable back = new Runnable() {
-            @Override public void run() { onBackPressed(); }
+        // חזרה שהתחילה בתחילת השדה: בשדה ריק - יציאה (אין מה למחוק); כשיש טקסט - לחיצה קצרה רק מסבירה,
+        // ויציאה בהחזקה (כמו המקש הימני)
+        BackAtStart back = new BackAtStart() {
+            @Override public void onKey(EditText field, KeyEvent e) {
+                if (reading) {
+                    if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) setReading(false);
+                    return;
+                }
+                boolean hasText = field.length() > 0;
+                if (e.getAction() == KeyEvent.ACTION_DOWN) {
+                    if (!hasText) return;
+                    if (e.getRepeatCount() == 0) holdFromStart = true;
+                    startKey(e.getRepeatCount());
+                } else if (e.getAction() == KeyEvent.ACTION_UP) {
+                    boolean held = holdFromStart;
+                    holdFromStart = false;
+                    if (!hasText && !held && !e.isCanceled()) onBackPressed();
+                }
+            }
         };
         title.onBackAtStart = back;
         body.onBackAtStart = back;
@@ -138,11 +173,15 @@ public final class EditorActivity extends BaseActivity {
         f.setHintTextColor(ui.onSurfaceVariant);
         f.setBackgroundDrawable(ui.states(multi ? ui.surface : ui.surfaceContainer, ui.onSurface, 12));
         f.setPadding(ui.dp(10), ui.dp(8), ui.dp(10), ui.dp(8));
-        if (android.os.Build.VERSION.SDK_INT >= 17) f.setTextDirection(View.TEXT_DIRECTION_ANY_RTL);
+        // הסמן והטקסט צמודים לימין גם בשדה ריק ובשורה חדשה: כל שורה לפי האות הראשונה בה, ושורה בלי אותיות - מימין.
+        // (ANY_RTL הקודם החזיר שמאל לשדה ריק ולשורה ריקה, והסמן קפץ לשמאל עד שנכתבה אות עברית.)
+        if (android.os.Build.VERSION.SDK_INT >= 23) f.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG_RTL);
+        else if (android.os.Build.VERSION.SDK_INT >= 17) f.setTextDirection(View.TEXT_DIRECTION_RTL);
+        else f.setGravity(Gravity.RIGHT | (multi ? Gravity.TOP : Gravity.CENTER_VERTICAL));
         if (multi) {
             f.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
             f.setSingleLine(false);
-            f.setGravity(Gravity.TOP | Gravity.START);
+            if (android.os.Build.VERSION.SDK_INT >= 17) f.setGravity(Gravity.TOP | Gravity.START);
             f.setHorizontallyScrolling(false);
             f.setLineSpacing(0, 1.15f);
         } else {
