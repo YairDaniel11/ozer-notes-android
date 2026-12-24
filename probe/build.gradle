@@ -1,0 +1,9 @@
+apply plugin: 'com.android.application'
+android {
+    namespace 'il.ozerishi.probe'
+    compileSdk 36
+    defaultConfig { applicationId "il.ozerishi.probe"; minSdk 19; targetSdk 33; versionCode 1; versionName "1" }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
+    lint { abortOnError false }
+}
+dependencies { implementation 'org.conscrypt:conscrypt-android:2.5.2' }

@@ -1,0 +1,66 @@
+name: tmp release check
+on:
+  push:
+    branches: [ check-tls44 ]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.11.1' }
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gradle :testkit:assembleDebug :probe:assembleDebug --no-daemon -q
+          mkdir apks; cp testkit/build/outputs/apk/debug/*.apk apks/kit.apk
+          cp probe/build/outputs/apk/debug/*.apk apks/probe.apk
+          curl -sSfL -o apks/v13.apk https://github.com/${{ github.repository }}/releases/download/v1.3/ozer-notes.apk
+          ls -l apks
+          for h in api.github.com github.com release-assets.githubusercontent.com objects.githubusercontent.com; do echo "== $h"; echo | openssl s_client -connect $h:443 -servername $h -showcerts 2>/dev/null | grep -E "^ *[0-9] s:|  i:|a:PKEY|Cipher is"
+          for c in ECDHE-RSA-AES128-SHA ECDHE-ECDSA-AES128-SHA AES128-SHA AES128-GCM-SHA256 ECDHE-RSA-AES128-GCM-SHA256 ECDHE-ECDSA-AES128-GCM-SHA256 ECDHE-RSA-CHACHA20-POLY1305; do echo "$c: $(echo | openssl s_client -connect $h:443 -servername $h -tls1_2 -cipher $c 2>&1 | grep -oE 'New, .*|alert number [0-9]+' | head -1)"; done; done
+          curl -sSIL https://github.com/${{ github.repository }}/releases/download/v1.3/ozer-notes.apk | grep -iE '^HTTP|^location|^server' | sed 's/?.*//'
+          sha256sum apks/*
+      - uses: actions/upload-artifact@v4
+        with: { name: apks, path: apks, retention-days: 3 }
+  device:
+    needs: build
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include: [ {api: 19, part: probe} ]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: actions/download-artifact@v4
+        with: { name: apks, path: apks }
+      - name: emulator
+        run: |
+          echo "$ANDROID_HOME/platform-tools" >> $GITHUB_PATH; export PATH=$PATH:$ANDROID_HOME/platform-tools
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          S=$ANDROID_HOME/cmdline-tools/latest/bin
+          A=${{ matrix.api }}; if [ $A -ge 30 ]; then I="system-images;android-$A;google_apis;x86_64"; else I="system-images;android-$A;google_apis;x86"; fi
+          if [ $A -lt 21 ]; then G="240 320 120 512"; else G="720 1280 320 2048"; fi; set -- $G
+          yes | $S/sdkmanager "emulator" "platform-tools" "$I" > /dev/null
+          which montage || (sudo apt-get update -qq; sudo apt-get install -qq -y imagemagick) > /dev/null
+          echo no | $S/avdmanager create avd -n t -c 256M -k "$I" --force
+          C=$(find ~ -path '*t.avd/config.ini' 2>/dev/null | head -1); echo "$C"
+          sed -i '/^hw.lcd\|^hw.ramSize\|^hw.keyboard\|^hw.dPad\|^skin/d' "$C"
+          printf 'hw.lcd.width=%s\nhw.lcd.height=%s\nhw.lcd.density=%s\nhw.ramSize=%s\nhw.keyboard=yes\nhw.dPad=yes\nhw.audioInput=yes\nskin.name=%sx%s\nskin.path=_no_skin\n' $1 $2 $3 $4 $1 $2 >> "$C"
+          nohup $ANDROID_HOME/emulator/emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -timezone Asia/Jerusalem > emu.log 2>&1 &
+          adb wait-for-device
+          for i in $(seq 90); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 5; done
+          sleep 20; tail -5 emu.log
+      - name: check
+        run: PYTHONIOENCODING=utf-8 python3 -u ci/${{ matrix.part }}.py ${{ matrix.api }} ${{ matrix.extra }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'out-${{ matrix.api }}-${{ matrix.part }}${{ matrix.extra }}', path: out, retention-days: 3 }
