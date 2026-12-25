@@ -97,21 +97,19 @@ else:
     class S(http.server.ThreadingHTTPServer):
         def handle_error(self, r, a): seen.append('handshake: ' + str(sys.exc_info()[1])[:120])
         def finish_request(self, r, a):
-            r.settimeout(20); s = self.ctx.wrap_socket(r, server_side=True); self.RequestHandlerClass(s, a, self); s.close()
+            r.settimeout(20); seen.append('connect'); s = self.ctx.wrap_socket(r, server_side=True); self.RequestHandlerClass(s, a, self); s.close()
     def serve(port, c, ciphers=None):
         x = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); x.load_cert_chain('ca/%s.pem' % c, 'ca/%s.key' % c)
         if ciphers: x.maximum_version = ssl.TLSVersion.TLSv1_2; x.set_ciphers(ciphers)
         s = S(('0.0.0.0', port), H); s.ctx = x; threading.Thread(target=s.serve_forever, daemon=True).start()
     serve(8441, 'good'); serve(8442, 'good', 'AES128-SHA:ECDHE-RSA-AES128-SHA'); serve(8443, 'wrong'); serve(8444, 'expired')
     def to(port):
-        # התעבורה של האמולטור יוצאת מהמכונה המארחת, ומשם רק הכתובות של GitHub מופנות לשרת המדומה
-        run('sudo iptables -t nat -F OUTPUT')
-        ips = set(run("getent ahostsv4 api.github.com github.com release-assets.githubusercontent.com | awk '{print $1}'").split()) | {'140.82.112.0/20', '185.199.108.0/22'}
-        for i in ips: run('sudo iptables -t nat -I OUTPUT -p tcp -d %s --dport 443 -j REDIRECT --to-port %d' % (i, port))
+        # התעבורה של האמולטור יוצאת מהמכונה המארחת בקבוצה emu, וכל פורט 443 שלה מופנה לשרת המדומה
+        run('sudo iptables -t nat -F OUTPUT; sudo iptables -t nat -A OUTPUT -p tcp --dport 443 -m owner --gid-owner emu -j REDIRECT --to-port %d' % port)
         seen.clear()
     install('apks/%s.apk' % APK, P); allow(); first()
     def attempt(name, port, ok):
-        to(port); r = ask(); shot(name); say('  ', r[:400]); say('   server saw', seen[:4]); check(name, ('יש גרסה חדשה' in r and 'filter' in r) if ok else ('הבדיקה נכשלה' in r), True); check('  reached the filter', len(seen) > 0); return r
+        to(port); r = ask(); shot(name.replace(':', '')); say('  ', r[:400]); say('   server saw', seen[:4]); check(name, ('יש גרסה חדשה' in r and 'filter' in r) if ok else ('הבדיקה נכשלה' in r), True); check('  reached the filter', len(seen) > 0); check('  got a request only when trusted', any('/releases/' in x for x in seen), ok); return r
     attempt('filter certificate NOT installed: refused', 8441, False)
     h = run('openssl x509 -in ca/ca.pem -noout -subject_hash_old'); adb('push', 'ca/ca.pem', '/data/local/tmp/ca.pem')
     for d in ('/data/misc/keychain/cacerts-added', '/data/misc/user/0/cacerts-added'):
