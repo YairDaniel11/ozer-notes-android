@@ -1,4 +1,3 @@
 rootProject.name = "ozer-notes"
 include ':app'
 include ':testkit'
-include ':probe'

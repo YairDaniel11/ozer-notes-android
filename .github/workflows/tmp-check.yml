@@ -16,14 +16,12 @@ jobs:
         with: { gradle-version: '8.11.1' }
       - env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          gradle :testkit:assembleDebug :probe:assembleDebug --no-daemon -q
+          gradle :testkit:assembleDebug testDebugUnitTest --no-daemon -q
           mkdir apks; cp testkit/build/outputs/apk/debug/*.apk apks/kit.apk
-          cp probe/build/outputs/apk/debug/*.apk apks/probe.apk
-          curl -sSfL -o apks/v13.apk https://github.com/${{ github.repository }}/releases/download/v1.3/ozer-notes.apk
-          ls -l apks
-          for h in api.github.com github.com release-assets.githubusercontent.com objects.githubusercontent.com; do echo "== $h"; echo | openssl s_client -connect $h:443 -servername $h -showcerts 2>/dev/null | grep -E "^ *[0-9] s:|  i:|a:PKEY|Cipher is"
-          for c in ECDHE-RSA-AES128-SHA ECDHE-ECDSA-AES128-SHA AES128-SHA AES128-GCM-SHA256 ECDHE-RSA-AES128-GCM-SHA256 ECDHE-ECDSA-AES128-GCM-SHA256 ECDHE-RSA-CHACHA20-POLY1305; do echo "$c: $(echo | openssl s_client -connect $h:443 -servername $h -tls1_2 -cipher $c 2>&1 | grep -oE 'New, .*|alert number [0-9]+' | head -1)"; done; done
-          curl -sSIL https://github.com/${{ github.repository }}/releases/download/v1.3/ozer-notes.apk | grep -iE '^HTTP|^location|^server' | sed 's/?.*//'
+          v() { sed -i "s/versionCode [0-9]*/versionCode $1/; s/versionName \"[^\"]*\"/versionName \"$2\"/" app/build.gradle; gradle :app:assembleDebug --no-daemon -q; cp app/build/outputs/apk/debug/*.apk apks/$3.apk; }
+          v 5 v1.2 low; v 900 v1.4 high
+          for t in v1.2 v1.3; do curl -sSfL -o apks/${t/./}.apk https://github.com/${{ github.repository }}/releases/download/$t/ozer-notes.apk; done
+          ls -l apks; unzip -l apks/high.apk
           sha256sum apks/*
       - uses: actions/upload-artifact@v4
         with: { name: apks, path: apks, retention-days: 3 }
@@ -34,7 +32,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: [ {api: 19, part: probe} ]
+        include:
+          - {api: 19, apk: low, part: update}
+          - {api: 19, apk: low, part: filter}
+          - {api: 21, apk: v12, part: update}
+          - {api: 21, apk: low, part: update}
+          - {api: 23, apk: v12, part: update}
+          - {api: 23, apk: low, part: filter}
+          - {api: 24, apk: low, part: update}
+          - {api: 34, apk: low, part: update}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -60,7 +66,7 @@ jobs:
           for i in $(seq 90); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 5; done
           sleep 20; tail -5 emu.log
       - name: check
-        run: PYTHONIOENCODING=utf-8 python3 -u ci/${{ matrix.part }}.py ${{ matrix.api }} ${{ matrix.extra }}
+        run: which faketime || sudo apt-get install -qq -y faketime > /dev/null; PYTHONIOENCODING=utf-8 python3 -u ci/full.py ${{ matrix.api }} ${{ matrix.apk }} ${{ matrix.part }}
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: 'out-${{ matrix.api }}-${{ matrix.part }}${{ matrix.extra }}', path: out, retention-days: 3 }
+        with: { name: 'out-${{ matrix.api }}-${{ matrix.apk }}-${{ matrix.part }}', path: out, retention-days: 3 }
