@@ -17,6 +17,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - AGP 8.9.1, Gradle 8.11.1 (בלי wrapper). חתימה תמיד ב-`app/debug.keystore` של העוזר (משותף לכל המשפחה: עדכון מעל גרסה קודמת והרשאת ה-signature של ממשק החיבור).
 - לעקוב: `gh run list -L 1`, `gh run view <id> --log-failed`. NetFree מנתק לפעמים - לנסות שוב.
 - `unitTests.returnDefaultValues = true`: מחלקות אנדרואיד (כולל org.json) הן סטאבים - לבדוק רק פונקציות טהורות. JSON נכתב ונקרא במחלקה `Json` שלנו.
+- `Tls` (עדכון גרסה, רק מתחת לאנדרואיד 8): GitHub מקבל רק צפני GCM, וב-4.4 המערכת יודעת אותם אבל לא מכירה את שמותיהם - מוסיפים אותם ב-reflection. בנוסף חסרות תעודות השורש של GitHub (גם באנדרואיד 5-7) - הן ב-`app/src/main/resources/il/ozerishi/notes/roots.pem`. האימות תמיד קודם מול המערכת (כולל תעודת משתמש, נטפרי), ורק אם היא דוחה - מול roots.pem. אסור להחליש אימות. אם העדכון נכשל שוב במכשירים ישנים - לבדוק מי חותם ל-`api.github.com`, `github.com` ו-`release-assets.githubusercontent.com` (מ-Actions, לא מרשת מסוננת) ולעדכן את roots.pem ואת `TlsTest`.
 - כל API חדש מ-19 - לבדוק ולשמור ב-`Build.VERSION.SDK_INT`. SQLite ב-4.4 הוא 3.7.11: אין `instr()`, אין `WITHOUT ROWID`, אין CTE רקורסיבי.
 
 ## ארכיטקטורה
