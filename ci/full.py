@@ -16,10 +16,19 @@ def new(title=None, body=None):
     if title: key(*([UP] * 6)); write(title)
 def leave(): kit(False); key(BACK, w=2)
 def menu(q): key(MENU, w=1.5); return pick(q)
+def first():
+    """פתיחה ראשונה: הבדיקה האוטומטית מציעה עדכון. סוגרים, כדי שלא יפריע להמשך (הבאה רק אחרי 12 שעות)."""
+    launch(P); r = has('יש גרסה חדשה', t=25); shot('auto'); say('  offered on opening:', r)
+    if r: tap('אחר כך')
+    return r
 def ask():
     """הגדרות > עדכון גרסה. מחזיר את הטקסטים על המסך אחרי התשובה."""
-    sh('am force-stop ' + P); launch(P); key(MENU, w=1.5); pick('הגדרות'); tap('עדכון גרסה', scroll=True, w=3)
-    for _ in range(30):
+    sh('am force-stop ' + P); launch(P); key(MENU, w=1.5); pick('הגדרות')
+    for _ in range(4):
+        tap('עדכון גרסה', scroll=True, w=3)
+        if find('הגדרות', True) is None: break
+        swipe()
+    for _ in range(70):
         t = texts()
         if not any('בודק אם יש' in x for x in t): break
         time.sleep(1)
@@ -44,6 +53,7 @@ def same(name, a, b, pa, pb):
 
 if PART == 'update':
     install('apks/%s.apk' % APK, P); allow(); check('starts from', version(P), 'v1.2')
+    check('offered on opening', first())
     new('רשימת קניות', 'חלב|לחם|ביצים'); leave(); new('פתק עם תזכורת', 'להתקשר'); menu('תזכורת'); pick('מחר ב-08:00'); leave()
     new('מוצמד', 'גוף'); menu('הצמדה לראש'); leave()
     launch(P); key(MENU, w=1.5); pick('הגדרות'); tap('מקש חזרה בעורך', scroll=True); pick('לשאול'); time.sleep(1)
@@ -94,10 +104,14 @@ else:
         s = S(('0.0.0.0', port), H); s.ctx = x; threading.Thread(target=s.serve_forever, daemon=True).start()
     serve(8441, 'good'); serve(8442, 'good', 'AES128-SHA:ECDHE-RSA-AES128-SHA'); serve(8443, 'wrong'); serve(8444, 'expired')
     def to(port):
-        sh('iptables -t nat -F OUTPUT; iptables -t nat -A OUTPUT -p tcp --dport 443 -j DNAT --to-destination 10.0.2.2:%d' % port); seen.clear()
-    install('apks/%s.apk' % APK, P); allow()
+        # התעבורה של האמולטור יוצאת מהמכונה המארחת, ומשם רק הכתובות של GitHub מופנות לשרת המדומה
+        run('sudo iptables -t nat -F OUTPUT')
+        ips = set(run("getent ahostsv4 api.github.com github.com release-assets.githubusercontent.com | awk '{print $1}'").split()) | {'140.82.112.0/20', '185.199.108.0/22'}
+        for i in ips: run('sudo iptables -t nat -I OUTPUT -p tcp -d %s --dport 443 -j REDIRECT --to-port %d' % (i, port))
+        seen.clear()
+    install('apks/%s.apk' % APK, P); allow(); first()
     def attempt(name, port, ok):
-        to(port); r = ask(); shot(name); say('  ', r[:400]); say('   server saw', seen[:4]); check(name, 'יש גרסה חדשה' in r, ok); return r
+        to(port); r = ask(); shot(name); say('  ', r[:400]); say('   server saw', seen[:4]); check(name, ('יש גרסה חדשה' in r and 'filter' in r) if ok else ('הבדיקה נכשלה' in r), True); check('  reached the filter', len(seen) > 0); return r
     attempt('filter certificate NOT installed: refused', 8441, False)
     h = run('openssl x509 -in ca/ca.pem -noout -subject_hash_old'); adb('push', 'ca/ca.pem', '/data/local/tmp/ca.pem')
     for d in ('/data/misc/keychain/cacerts-added', '/data/misc/user/0/cacerts-added'):
@@ -106,5 +120,5 @@ else:
     attempt('expired: refused', 8444, False)
     attempt('installed, old ciphers only', 8442, True)
     attempt('installed', 8441, True)
-    go_install('v1.3'); say('   server saw', seen); check('downloaded and installed through the filter', version(P), 'v1.3')
+    go_install('v1.3'); say('   server saw', seen); check('downloaded and installed through the filter', version(P), 'v1.3'); run('sudo iptables -t nat -F OUTPUT')
 finish(P)
