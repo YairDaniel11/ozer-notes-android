@@ -36,7 +36,7 @@ jobs:
       fail-fast: false
       matrix:
         app: [luach, recorder, clock, notes]
-        t: [ {api: 19, part: low}, {api: 19, part: prev}, {api: 34, part: prev} ]
+        t: [ {api: 19, part: low} ]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

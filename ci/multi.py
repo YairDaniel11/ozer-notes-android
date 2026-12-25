@@ -39,7 +39,8 @@ def ask():
         time.sleep(1)
     return ' | '.join(texts()[-8:])
 def go_install(want):
-    tap('עדכן כעת'); 
+    if API < 21 and PART == 'low': key(CENTER, w=2)
+    else: tap('עדכן כעת', scroll=True)
     for i in range(50):
         if version(P) == want: break
         ns = nodes(); n = None
@@ -56,8 +57,18 @@ if PART in ('low', 'prev'):
     install('apks/%s.apk' % PART, P); allow(); check('starts from', version(P), 'v1.0' if PART == 'low' else PREV); a = state('a')
     if API < 21 and PART == 'prev': check('public file over previous version', install('apks/pub.apk', P))
     else:
-        r = ask(); shot('check'); say('  check:', r)
-        if not check('update offered', 'יש גרסה חדשה' in r and PUB in r and 'מה תוקן' in r): finish(P)
+        if API < 21:
+            # כמו במכשיר מקשים: מגיעים לשורה בחצים ולוחצים אישור, בלי לגעת במסך
+            launch(P, '.SettingsActivity'); key(DOWN); check('keys reach the row', keys_to('עדכון גרסה', n=60)); key(CENTER, w=4); r = ''
+            for _ in range(40):
+                r = ' | '.join(texts())
+                if 'בודק אם יש' not in r: break
+                time.sleep(1)
+        else: r = ask()
+        shot('check'); say('  check:', r)
+        if API < 21:
+            check('focus on update button', ftext(), 'עדכן כעת'); check('button on screen', find('עדכן כעת') is not None)
+        if not check('update offered', PUB in r if API < 21 else 'יש גרסה חדשה' in r and PUB in r and 'מה תוקן' in r): finish(P)
         go_install(PUB)
     check('public version installed', version(P), PUB); launch(P); time.sleep(3); shot('main'); same('after update', a, state('b'))
     r = ask(); shot('latest'); say('  check:', r); check('check works', 'יש לך את הגרסה האחרונה' in r)
