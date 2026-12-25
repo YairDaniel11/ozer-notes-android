@@ -112,8 +112,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="v$VERSION"
+          # מה חדש: docs/release-vX.Y.md. מוצג גם בחלון העדכון שבאפליקציה
+          NOTES="docs/release-$TAG.md"
+          [ -f "$NOTES" ] || { NOTES="$RUNNER_TEMP/notes.md"; echo "פנקס - אפליקציית פתקים בעברית למכשירי מקשים, מהמשפחה של עוזר אישי. מינימום אנדרואיד 4.4." > "$NOTES"; }
           gh release create "$TAG" app/build/outputs/apk/debug/*.apk \
             --target "${{ github.sha }}" \
             --title "$TAG" \
-            --notes "פנקס - אפליקציית פתקים בעברית למכשירי מקשים, מהמשפחה של עוזר אישי. מינימום אנדרואיד 4.4." \
+            --notes-file "$NOTES" \
             --latest
