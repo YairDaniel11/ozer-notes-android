@@ -8,46 +8,44 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-22.04
+    strategy:
+      matrix: { app: [luach, recorder, clock] }
     steps:
       - uses: actions/checkout@v4
+        with: { repository: 'YairDaniel11/ozer-${{ matrix.app }}-android', ref: improvements }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.11.1' }
-      - env: { GH_TOKEN: '${{ github.token }}' }
-        run: |
-          gradle :testkit:assembleDebug testDebugUnitTest --no-daemon -q
-          mkdir apks; cp testkit/build/outputs/apk/debug/*.apk apks/kit.apk
+      - run: |
+          git log --oneline -1; mkdir apks
           v() { sed -i "s/versionCode [0-9]*/versionCode $1/; s/versionName \"[^\"]*\"/versionName \"$2\"/" app/build.gradle; gradle :app:assembleDebug --no-daemon -q; cp app/build/outputs/apk/debug/*.apk apks/$3.apk; }
-          v 5 v1.2 low
-          gh run download 51692607766 -R ${{ github.repository }} -n ozer-notes -D draft; cp draft/*.apk apks/high.apk
-          for t in v1.2 v1.3; do curl -sSfL -o apks/${t/./}.apk https://github.com/${{ github.repository }}/releases/download/$t/ozer-notes.apk; done
-          ls -l apks; unzip -l apks/high.apk
-          sha256sum apks/*
+          case ${{ matrix.app }} in luach) P=v1.6; N=v1.7;; recorder) P=v1.5; N=v1.6;; clock) P=v1.6; N=v1.7;; esac
+          v 2 v1.0 low; v 900 $N high
+          curl -sSfL -o apks/pub.apk https://github.com/YairDaniel11/ozer-${{ matrix.app }}-android/releases/download/$P/ozer-${{ matrix.app }}.apk
+          ls -l apks; for f in high low; do unzip -p apks/$f.apk classes.dex | sha256sum; done; unzip -l apks/high.apk | grep -E "roots|dex"
       - uses: actions/upload-artifact@v4
-        with: { name: apks, path: apks, retention-days: 3 }
+        with: { name: 'apks-${{ matrix.app }}', path: apks, retention-days: 3 }
   device:
     needs: build
     runs-on: ubuntu-22.04
-    timeout-minutes: 40
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {api: 22, apk: low, part: update}
+        app: [luach, recorder, clock]
+        t: [ {api: 19, part: update}, {api: 19, part: filter}, {api: 23, part: update}, {api: 34, part: update} ]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: '17' }
       - uses: actions/download-artifact@v4
-        with: { name: apks, path: apks }
+        with: { name: 'apks-${{ matrix.app }}', path: apks }
       - name: emulator
         run: |
           echo "$ANDROID_HOME/platform-tools" >> $GITHUB_PATH; export PATH=$PATH:$ANDROID_HOME/platform-tools
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
           S=$ANDROID_HOME/cmdline-tools/latest/bin
-          A=${{ matrix.api }}; if [ $A -ge 30 ]; then I="system-images;android-$A;google_apis;x86_64"; else I="system-images;android-$A;google_apis;x86"; fi
+          A=${{ matrix.t.api }}; if [ $A -ge 30 ]; then I="system-images;android-$A;google_apis;x86_64"; else I="system-images;android-$A;google_apis;x86"; fi
           if [ $A -lt 21 ]; then G="240 320 120 512"; else G="720 1280 320 2048"; fi; set -- $G
           yes | $S/sdkmanager "emulator" "platform-tools" "$I" > /dev/null
           which montage || (sudo apt-get update -qq; sudo apt-get install -qq -y imagemagick) > /dev/null
@@ -60,7 +58,7 @@ jobs:
           for i in $(seq 90); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 5; done
           sleep 20; tail -5 emu.log
       - name: check
-        run: which faketime || sudo apt-get install -qq -y faketime > /dev/null; PYTHONIOENCODING=utf-8 python3 -u ci/full.py ${{ matrix.api }} ${{ matrix.apk }} ${{ matrix.part }}
+        run: which faketime || sudo apt-get install -qq -y faketime > /dev/null; PYTHONIOENCODING=utf-8 python3 -u ci/multi.py ${{ matrix.t.api }} ${{ matrix.app }} ${{ matrix.t.part }}
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: 'out-${{ matrix.api }}-${{ matrix.apk }}-${{ matrix.part }}', path: out, retention-days: 3 }
+        with: { name: 'out-${{ matrix.app }}-${{ matrix.t.api }}-${{ matrix.t.part }}', path: out, retention-days: 3 }
