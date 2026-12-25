@@ -57,8 +57,8 @@ jobs:
           C=$(find ~ -path '*t.avd/config.ini' 2>/dev/null | head -1); echo "$C"
           sed -i '/^hw.lcd\|^hw.ramSize\|^hw.keyboard\|^hw.dPad\|^skin/d' "$C"
           printf 'hw.lcd.width=%s\nhw.lcd.height=%s\nhw.lcd.density=%s\nhw.ramSize=%s\nhw.keyboard=yes\nhw.dPad=yes\nhw.audioInput=yes\nskin.name=%sx%s\nskin.path=_no_skin\n' $1 $2 $3 $4 $1 $2 >> "$C"
-          sudo groupadd emu; nohup sudo -E -u $USER -g emu $ANDROID_HOME/emulator/emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -timezone Asia/Jerusalem $([ $A -ge 30 ] && echo -dns-server 8.8.8.8) > emu.log 2>&1 &
-          adb wait-for-device
+          sudo groupadd emu; sudo usermod -aG emu $(id -un); nohup sg emu -c "exec $ANDROID_HOME/emulator/emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -timezone Asia/Jerusalem $([ $A -ge 30 ] && echo -dns-server 8.8.8.8)" > emu.log 2>&1 &
+          timeout 120 adb wait-for-device || { cat emu.log; exit 1; }
           for i in $(seq 90); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 5; done
           sleep 20; tail -5 emu.log
       - name: check
