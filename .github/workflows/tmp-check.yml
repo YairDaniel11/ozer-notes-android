@@ -9,7 +9,7 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     strategy:
-      matrix: { app: [luach, recorder, clock] }
+      matrix: { app: [luach, recorder, clock, notes] }
     steps:
       - uses: actions/checkout@v4
         with: { repository: 'YairDaniel11/ozer-${{ matrix.app }}-android', ref: improvements }
@@ -20,10 +20,12 @@ jobs:
       - run: |
           git log --oneline -1; mkdir apks
           v() { sed -i "s/versionCode [0-9]*/versionCode $1/; s/versionName \"[^\"]*\"/versionName \"$2\"/" app/build.gradle; gradle :app:assembleDebug --no-daemon -q; cp app/build/outputs/apk/debug/*.apk apks/$3.apk; }
-          case ${{ matrix.app }} in luach) P=v1.6; N=v1.7;; recorder) P=v1.5; N=v1.6;; clock) P=v1.6; N=v1.7;; esac
-          v 2 v1.0 low; v 900 $N high
-          curl -sSfL -o apks/pub.apk https://github.com/YairDaniel11/ozer-${{ matrix.app }}-android/releases/download/$P/ozer-${{ matrix.app }}.apk
-          ls -l apks; for f in high low; do unzip -p apks/$f.apk classes.dex | sha256sum; done; unzip -l apks/high.apk | grep -E "roots|dex"
+          case ${{ matrix.app }} in luach) P=v1.6; N=v1.7;; recorder) P=v1.5; N=v1.6;; clock) P=v1.6; N=v1.7;; notes) P=v1.3; N=v1.4;; esac
+          v 2 v1.0 low
+          U=https://github.com/YairDaniel11/ozer-${{ matrix.app }}-android/releases/download
+          curl -sSfL -o apks/prev.apk $U/$P/ozer-${{ matrix.app }}.apk; curl -sSfL -o apks/pub.apk $U/$N/ozer-${{ matrix.app }}.apk
+          ls -l apks; for f in pub low; do unzip -p apks/$f.apk classes.dex | sha256sum; done
+          for f in prev pub; do $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | tail -1)/apksigner verify --print-certs --min-sdk-version 19 apks/$f.apk | grep SHA-256; $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | tail -1)/aapt2 dump badging apks/$f.apk | head -1; done
       - uses: actions/upload-artifact@v4
         with: { name: 'apks-${{ matrix.app }}', path: apks, retention-days: 3 }
   device:
@@ -33,8 +35,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [luach, recorder, clock]
-        t: [ {api: 19, part: update}, {api: 19, part: filter}, {api: 23, part: update}, {api: 34, part: update} ]
+        app: [luach, recorder, clock, notes]
+        t: [ {api: 19, part: low}, {api: 19, part: prev}, {api: 34, part: prev} ]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

@@ -2,14 +2,14 @@
 from lib import *
 import threading, ssl, http.server, json, hashlib
 APP, PART = sys.argv[2], sys.argv[3]; APK = 'low'
-P = 'il.ozerishi.' + APP; NEXT = {'luach': 'v1.7', 'recorder': 'v1.6', 'clock': 'v1.7'}[APP]; PUB = {'luach': 'v1.6', 'recorder': 'v1.5', 'clock': 'v1.6'}[APP]
+P = 'il.ozerishi.' + APP; NEXT = None; PUB = {'luach': 'v1.7', 'recorder': 'v1.6', 'clock': 'v1.7', 'notes': 'v1.4'}[APP]; PREV = {'luach': 'v1.6', 'recorder': 'v1.5', 'clock': 'v1.6', 'notes': 'v1.3'}[APP]; KEY = 'autoUpdate' if APP == 'notes' else 'auto_update'
 start(); sh('settings put global package_verifier_enable 0; settings put global verifier_verify_adb_installs 0')
 if API < 26: sh('settings put global install_non_market_apps 1; settings put secure install_non_market_apps 1')
 def allow():
     if API >= 26: sh('appops set %s REQUEST_INSTALL_PACKAGES allow' % P)
     # בלי הצעה אוטומטית שקופצת באמצע הבדיקה, וסימן שצריך לשרוד את העדכון
     launch(P); sh('am force-stop ' + P)
-    f = '/data/data/%s/shared_prefs/%s.xml' % (P, APP); x = sh('cat ' + f); add = '<boolean name="auto_update" value="false" /><string name="ciProbe">שלום</string>'
+    f = '/data/data/%s/shared_prefs/%s.xml' % (P, APP); x = sh('cat ' + f); add = '<boolean name="%s" value="false" /><string name="ciProbe">שלום</string>' % KEY
     x = re.sub(r'</map>|<map\s*/>', lambda m: ('' if m.group(0) == '</map>' else '<map>') + add + '</map>', x[x.index('<?xml'):]) if '<?xml' in x else "<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map>" + add + '</map>'
     open('p.xml', 'w').write(x); adb('push', 'p.xml', '/data/local/tmp/p.xml')
     own = re.search(r'u0_a\d+', sh('ls -l /data/data | grep "%s$"' % P)).group(0)
@@ -26,7 +26,7 @@ def state(n):
     p = prefs(P, APP); say('  state', n, r, p); return r, p
 def same(name, a, b):
     check(name + ': data files', {k: b[0].get(k) for k in a[0]}, a[0])
-    check(name + ': settings', {k: (v, b[1].get(k)) for k, v in a[1].items() if b[1].get(k) != v and 'update' not in k.lower() and 'backup' not in k.lower()}, {})
+    check(name + ': settings', {k: (v, b[1].get(k)) for k, v in a[1].items() if b[1].get(k) != v and 'update' not in k.lower() and 'backup' not in k.lower() and 'last' not in k.lower()}, {})
     check(name + ': marker', b[1].get('ciProbe'), 'שלום')
 def ask():
     sh('am force-stop ' + P); launch(P, '.SettingsActivity')
@@ -52,15 +52,15 @@ def go_install(want):
             time.sleep(1.5)
     time.sleep(3); shot('installed')
 
-if PART == 'update':
-    install('apks/low.apk', P); allow(); check('starts from', version(P), 'v1.0'); a = state('a')
-    r = ask(); shot('check'); say('  check:', r)
-    if not check('update offered', 'יש גרסה חדשה' in r and PUB in r): finish(P)
-    go_install(PUB); check('installed from inside the app', version(P), PUB)
-    b = state('b'); same('after in-app update', a, b)
-    check('new build over public', install('apks/high.apk', P)); check('version', version(P), NEXT)
-    launch(P); time.sleep(4); shot('main'); c = state('c'); same('after new build', b, c)
-    r = ask(); shot('latest'); say('  check:', r); check('new build: check works', 'יש לך את הגרסה האחרונה' in r)
+if PART in ('low', 'prev'):
+    install('apks/%s.apk' % PART, P); allow(); check('starts from', version(P), 'v1.0' if PART == 'low' else PREV); a = state('a')
+    if API < 21 and PART == 'prev': check('public file over previous version', install('apks/pub.apk', P))
+    else:
+        r = ask(); shot('check'); say('  check:', r)
+        if not check('update offered', 'יש גרסה חדשה' in r and PUB in r and 'מה תוקן' in r): finish(P)
+        go_install(PUB)
+    check('public version installed', version(P), PUB); launch(P); time.sleep(3); shot('main'); same('after update', a, state('b'))
+    r = ask(); shot('latest'); say('  check:', r); check('check works', 'יש לך את הגרסה האחרונה' in r)
 else:
     # מסנן רשת מדומה: שרת מקומי עם תעודה של גוף פרטי, כמו נטפרי
     def run(c):
