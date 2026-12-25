@@ -111,7 +111,24 @@ final class Reminders {
                 .setContentText(text.length() > 0 ? text : "פתק בפנקס")
                 .setAutoCancel(true)
                 .setContentIntent(PendingIntent.getActivities(c, code(n.uid), new Intent[]{main, edit}, flags));
+        android.graphics.Bitmap big = appIcon(c);
+        if (big != null) b.setLargeIcon(big);
         if (Build.VERSION.SDK_INT >= 16) b.setStyle(new Notification.BigTextStyle().bigText(text));
         nm.notify(code(n.uid), b.build());
+    }
+
+    /** אייקון האפליקציה בצבע, כדי שההתראה תיראה כמו הפנקס ולא רק כסמל לבן קטן. */
+    private static android.graphics.Bitmap appIcon(Context c) {
+        try {
+            android.graphics.drawable.Drawable d = c.getPackageManager().getApplicationIcon(c.getPackageName());
+            int size = Math.round(48 * c.getResources().getDisplayMetrics().density);
+            android.graphics.Bitmap bm = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas cv = new android.graphics.Canvas(bm);
+            d.setBounds(0, 0, size, size);
+            d.draw(cv);
+            return bm;
+        } catch (Throwable t) {
+            return null;
+        }
     }
 }

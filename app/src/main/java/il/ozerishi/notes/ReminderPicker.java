@@ -117,6 +117,7 @@ final class ReminderPicker {
         if (Build.VERSION.SDK_INT >= 17) row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER);
         String[] seps = {"/", "/", "  ", ":", ""};
+        final String[] names = {"יום", "חודש", "שנה", "שעה", "דקה"};
 
         final Runnable refresh = new Runnable() {
             @Override public void run() {
@@ -142,6 +143,8 @@ final class ReminderPicker {
             }
         };
 
+        // בקצוות השורה: שמאלה מהיום - "קביעה", ימינה מהדקה - "ביטול" (למטה בשדה משנה את הערך)
+        final View[] edge = new View[2];
         for (int i = 0; i < 5; i++) {
             final Spin s = new Spin();
             s.value = spec[i][0];
@@ -155,6 +158,7 @@ final class ReminderPicker {
             s.view.setBackgroundDrawable(ui.states(ui.surfaceContainer, ui.onSurface, 10));
             s.view.setPadding(ui.dp(6), ui.dp(8), ui.dp(6), ui.dp(8));
             s.view.setMinWidth(ui.dp(s.width == 4 ? 64 : 42));
+            s.view.setContentDescription(names[i]);
             final int idx = i;
             s.view.setOnFocusChangeListener(new View.OnFocusChangeListener() {
                 @Override public void onFocusChange(View v, boolean has) {
@@ -167,6 +171,14 @@ final class ReminderPicker {
                         return code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN
                                 || (code >= KeyEvent.KEYCODE_0 && code <= KeyEvent.KEYCODE_9)
                                 || code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER;
+                    }
+                    if (code == KeyEvent.KEYCODE_DPAD_LEFT && idx == 0 && edge[0] != null) {
+                        edge[0].requestFocus();
+                        return true;
+                    }
+                    if (code == KeyEvent.KEYCODE_DPAD_RIGHT && idx == 4 && edge[1] != null) {
+                        edge[1].requestFocus();
+                        return true;
                     }
                     if (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN) {
                         int dlt = code == KeyEvent.KEYCODE_DPAD_UP ? 1 : -1;
@@ -201,9 +213,15 @@ final class ReminderPicker {
             row.addView(s.view, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             if (seps[i].length() > 0) row.addView(ui.text(seps[i], 20, ui.onSurfaceVariant, true));
         }
-        box.addView(row, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        // במסך צר (240 פיקסלים, או טקסט גדול) חמשת השדות לא נכנסים: גלילה אופקית, שעוקבת אחרי השדה הממוקד
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(a);
+        if (Build.VERSION.SDK_INT >= 17) hs.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        hs.setFillViewport(true);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.addView(row, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        box.addView(hs, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        TextView help = ui.text("חצים למעלה/למטה - שינוי, ספרות - הקלדה, ימינה/שמאלה - מעבר, אישור - קביעה", 12, ui.onSurfaceVariant, false);
+        TextView help = ui.text("חצים למעלה/למטה - שינוי, ספרות - הקלדה, ימינה/שמאלה - מעבר (ובקצה - לכפתורים), אישור - קביעה", 12, ui.onSurfaceVariant, false);
         help.setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(4));
         box.addView(help);
 
@@ -224,6 +242,8 @@ final class ReminderPicker {
             }
         };
         minus.setTag("minus");
+        plus.setContentDescription("הגדלת השדה");
+        minus.setContentDescription("הקטנת השדה");
         plus.setOnClickListener(step);
         minus.setOnClickListener(step);
         ok.setOnClickListener(new View.OnClickListener() {
@@ -239,7 +259,9 @@ final class ReminderPicker {
         steps.addView(plus, gap);
         steps.addView(minus, gap);
         box.addView(steps);
-        LinearLayout bar = ui.buttonBar(ok, cancel);
+        edge[0] = ok;
+        edge[1] = cancel;
+        LinearLayout bar = ui.pair(ok, cancel);
         bar.setPadding(ui.dp(4), ui.dp(8), ui.dp(4), 0);
         box.addView(bar);
 

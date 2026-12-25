@@ -28,13 +28,27 @@ public final class EditorActivity extends BaseActivity {
 
     /** שדה טקסט שמודיע על תזוזת הסמן (כדי לעדכן את התווית של המקש הימני). */
     static final class Field extends EditText {
-        Runnable onSelection, onBackAtStart;
+        Runnable onSelection;
+        /** מקבל את לחיצת החזרה שהתחילה כשהסמן כבר היה בתחילת השדה (כל האירועים שלה, עד השחרור). */
+        BackAtStart onBackAtStart;
+        /** הלחיצה הנוכחית על חזרה התחילה כשהסמן בתחילת השדה. */
+        private boolean downAtStart;
 
-        /** חזרה כשהסמן בתחילת השדה (גם כשיש בו טקסט): יציאה. נתפס לפני המקלדת, שאחרת מוחקת. */
+        /**
+         * חזרה במקלדת המקשים = מחיקת התו שלפני הסמן (המקלדת מוחקת בלחיצה). רק לחיצה ש<b>התחילה</b> כשהסמן
+         * כבר בתחילת השדה נתפסת כאן, לפני המקלדת, ועוברת לעורך (הסבר / יציאה בהחזקה). פעם הבדיקה הייתה
+         * גם בשחרור, ולכן מחיקת התו הראשון יצאה מהפתק: הלחיצה מחקה אותו, והשחרור כבר מצא את הסמן בתחילה.
+         */
         @Override public boolean onKeyPreIme(int code, KeyEvent e) {
-            if (code == KeyEvent.KEYCODE_BACK && onBackAtStart != null && getSelectionStart() <= 0 && getSelectionEnd() <= 0) {
-                if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) onBackAtStart.run();
-                return true;
+            if (code == KeyEvent.KEYCODE_BACK && onBackAtStart != null) {
+                if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
+                    downAtStart = getSelectionStart() <= 0 && getSelectionEnd() <= 0;
+                }
+                if (downAtStart) {
+                    if (e.getAction() == KeyEvent.ACTION_UP) downAtStart = false;
+                    onBackAtStart.onKey(this, e);
+                    return true;
+                }
             }
             return super.onKeyPreIme(code, e);
         }
@@ -47,6 +61,10 @@ public final class EditorActivity extends BaseActivity {
             super.onSelectionChanged(s, e);
             if (onSelection != null) onSelection.run();
         }
+    }
+
+    interface BackAtStart {
+        void onKey(EditText field, KeyEvent e);
     }
 
     NoteStore store;
@@ -80,7 +98,9 @@ public final class EditorActivity extends BaseActivity {
         title.setFilters(new InputFilter[]{new InputFilter.LengthFilter(Limits.MAX_TITLE)});
         col.addView(title, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         info = ui.text("", 12, ui.onSurfaceVariant, false);
-        info.setSingleLine(true);
+        // במסך צר שורת הפרטים (תאריך, תזכורת, ספירה) לא נכנסת בשורה אחת: עד שתי שורות, ואז "…"
+        info.setMaxLines(2);
+        info.setEllipsize(android.text.TextUtils.TruncateAt.END);
         info.setPadding(ui.dp(6), ui.dp(2), ui.dp(6), ui.dp(4));
         col.addView(info);
         body = field(true);
@@ -114,8 +134,25 @@ public final class EditorActivity extends BaseActivity {
         };
         title.onSelection = sel;
         body.onSelection = sel;
-        Runnable back = new Runnable() {
-            @Override public void run() { onBackPressed(); }
+        // חזרה שהתחילה בתחילת השדה: בשדה ריק - יציאה (אין מה למחוק); כשיש טקסט - לחיצה קצרה רק מסבירה,
+        // ויציאה בהחזקה (כמו המקש הימני)
+        BackAtStart back = new BackAtStart() {
+            @Override public void onKey(EditText field, KeyEvent e) {
+                if (reading) {
+                    if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) setReading(false);
+                    return;
+                }
+                boolean hasText = field.length() > 0;
+                if (e.getAction() == KeyEvent.ACTION_DOWN) {
+                    if (!hasText) return;
+                    if (e.getRepeatCount() == 0) holdFromStart = true;
+                    startKey(e.getRepeatCount());
+                } else if (e.getAction() == KeyEvent.ACTION_UP) {
+                    boolean held = holdFromStart;
+                    holdFromStart = false;
+                    if (!hasText && !held && !e.isCanceled()) onBackPressed();
+                }
+            }
         };
         title.onBackAtStart = back;
         body.onBackAtStart = back;
@@ -136,11 +173,15 @@ public final class EditorActivity extends BaseActivity {
         f.setHintTextColor(ui.onSurfaceVariant);
         f.setBackgroundDrawable(ui.states(multi ? ui.surface : ui.surfaceContainer, ui.onSurface, 12));
         f.setPadding(ui.dp(10), ui.dp(8), ui.dp(10), ui.dp(8));
-        if (android.os.Build.VERSION.SDK_INT >= 17) f.setTextDirection(View.TEXT_DIRECTION_ANY_RTL);
+        // הסמן והטקסט צמודים לימין גם בשדה ריק ובשורה חדשה: כל שורה לפי האות הראשונה בה, ושורה בלי אותיות - מימין.
+        // (ANY_RTL הקודם החזיר שמאל לשדה ריק ולשורה ריקה, והסמן קפץ לשמאל עד שנכתבה אות עברית.)
+        if (android.os.Build.VERSION.SDK_INT >= 23) f.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG_RTL);
+        else if (android.os.Build.VERSION.SDK_INT >= 17) f.setTextDirection(View.TEXT_DIRECTION_RTL);
+        else f.setGravity(Gravity.RIGHT | (multi ? Gravity.TOP : Gravity.CENTER_VERTICAL));
         if (multi) {
             f.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
             f.setSingleLine(false);
-            f.setGravity(Gravity.TOP | Gravity.START);
+            if (android.os.Build.VERSION.SDK_INT >= 17) f.setGravity(Gravity.TOP | Gravity.START);
             f.setHorizontallyScrolling(false);
             f.setLineSpacing(0, 1.15f);
         } else {
@@ -292,7 +333,7 @@ public final class EditorActivity extends BaseActivity {
 
     void updateSoftkeys() {
         if (reading) return;
-        if (softkeys != null) softkeys.set("אפשרויות", "שמירה", canDeleteChar() ? "מחיקה" : "חזרה");
+        if (softkeys != null) softkeys.set("אפשרויות", "שמירה", canDeleteChar() || atStartOfText() ? "מחיקה" : "חזרה");
     }
 
     // ---------- שמירה ----------
@@ -438,14 +479,40 @@ public final class EditorActivity extends BaseActivity {
     @Override void onSoftRight() {
         if (reading) setReading(false);
         else if (canDeleteChar()) deleteChar();
+        else if (atStartOfText()) toast(HOLD_TO_EXIT);
         else exit();
     }
 
     @Override void onSoftRightKey(int repeat) {
         if (reading) {
             if (repeat == 0) setReading(false);
-        } else if (canDeleteChar()) deleteChar();
+            return;
+        }
+        if (repeat == 0) holdFromStart = atStartOfText();
+        if (canDeleteChar()) deleteChar();
+        else if (atStartOfText()) startKey(repeat);
         else if (repeat == 0) exit();
+    }
+
+    /**
+     * מחיקה שהגיעה לתחילת הטקסט לא יוצאת מהפתק: לחיצה קצרה רק מסבירה, ויציאה רק בהחזקה
+     * שהתחילה כשהסמן כבר היה בתחילה (כך שהחזקה למחיקת מילים לא מוציאה בטעות).
+     */
+    private static final String HOLD_TO_EXIT = "תחילת הטקסט. ליציאה - להחזיק את המקש";
+    private static final int HOLD_REPEATS = 10;
+    private boolean holdFromStart;
+
+    /** הסמן בתחילת שדה שיש בו טקסט (אין מה למחוק). */
+    private boolean atStartOfText() {
+        View f = getCurrentFocus();
+        if (!(f instanceof EditText)) return false;
+        EditText e = (EditText) f;
+        return e.length() > 0 && e.getSelectionStart() <= 0 && e.getSelectionEnd() <= 0;
+    }
+
+    private void startKey(int repeat) {
+        if (repeat == 0) toast(HOLD_TO_EXIT);
+        else if (holdFromStart && repeat == HOLD_REPEATS) exit();
     }
 
     private void deleteChar() {
@@ -479,6 +546,18 @@ public final class EditorActivity extends BaseActivity {
             }
             return true;
         }
+        // חזרה שמקלדת המכשיר לא צרכה למחיקה (הסמן בתחילת הטקסט): לא לצאת בלחיצה קצרה
+        if (e.getKeyCode() == KeyEvent.KEYCODE_BACK && !reading) {
+            if (e.getAction() == KeyEvent.ACTION_UP) {
+                boolean was = holdFromStart;
+                holdFromStart = false;
+                if (was || atStartOfText()) return true;
+            } else if (e.getAction() == KeyEvent.ACTION_DOWN && atStartOfText()) {
+                if (e.getRepeatCount() == 0) holdFromStart = true;
+                startKey(e.getRepeatCount());
+                return true;
+            }
+        }
         if (e.getKeyCode() == KeyEvent.KEYCODE_DPAD_CENTER) {
             if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) onSoftCenter();
             return true;
@@ -498,7 +577,28 @@ public final class EditorActivity extends BaseActivity {
             return;
         }
         final boolean hasNote = note != null || !titleText().isEmpty() || bodyText().trim().length() > 0;
-        // סדר: מחיקה, תזכורת, העתקה, צבע, שיתוף, SMS, גודל הטקסט - ואחריהם השאר
+        // הסדר מהמשתמש: שמירה ויציאה, יציאה בלי שמירה, מחיקה, הכתבה, הקראה, תזכורת, צבע, ביטול שינוי,
+        // העתקה, הדבקה, שיתוף (כולל SMS), הצמדה, העברה לתיקייה, ורשימת סימון. גודל הטקסט - בהגדרות.
+        a.add("שמירה ויציאה", new Runnable() { @Override public void run() { if (save(true)) finishEditing(); } });
+        a.add("יציאה בלי שמירה", new Runnable() {
+            @Override public void run() {
+                if (!dirty()) {
+                    Drafts.clear(EditorActivity.this);
+                    finishEditing();
+                    return;
+                }
+                ui.danger("יציאה בלי שמירה", "השינויים שלא נשמרו יימחקו.", "יציאה", new Runnable() {
+                    @Override public void run() {
+                        applyingUndo = true;
+                        title.setText(savedTitle);
+                        body.setText(savedBody);
+                        applyingUndo = false;
+                        Drafts.clear(EditorActivity.this);
+                        finishEditing();
+                    }
+                });
+            }
+        });
         a.add("מחיקה", new Runnable() {
             @Override public void run() {
                 if (note == null) {
@@ -519,6 +619,8 @@ public final class EditorActivity extends BaseActivity {
                 }
             }
         });
+        if (canDictate()) a.add("הכתבה", new Runnable() { @Override public void run() { dictate(); } });
+        a.add("הקראת הפתק", new Runnable() { @Override public void run() { readAloud(); } });
         if (hasNote) {
             a.add(note != null && note.remindAt > 0 ? "תזכורת (" + Dates.when(note.remindAt) + ")" : "תזכורת", new Runnable() {
                 @Override public void run() {
@@ -528,62 +630,27 @@ public final class EditorActivity extends BaseActivity {
                     });
                 }
             });
-            a.add("העתקה", new Runnable() {
-                @Override public void run() { NoteActions.copy(EditorActivity.this, current()); }
-            });
             a.add("צבע", new Runnable() {
                 @Override public void run() {
                     Note n = saved();
                     if (n != null) NoteActions.color(EditorActivity.this, n, null);
                 }
             });
-            a.add("שיתוף", new Runnable() {
-                @Override public void run() { NoteActions.share(EditorActivity.this, current()); }
-            });
-            a.add("שליחה ב-SMS", new Runnable() {
-                @Override public void run() { NoteActions.sms(EditorActivity.this, current()); }
-            });
         }
-        addTextSize(a);
         if (undo.canUndo()) a.add("ביטול שינוי אחרון", new Runnable() { @Override public void run() { undoLast(); } });
-        a.add("יציאה בלי שמירה", new Runnable() {
-            @Override public void run() {
-                if (!dirty()) {
-                    Drafts.clear(EditorActivity.this);
-                    finishEditing();
-                    return;
-                }
-                ui.danger("יציאה בלי שמירה", "השינויים שלא נשמרו יימחקו.", "יציאה", new Runnable() {
-                    @Override public void run() {
-                        applyingUndo = true;
-                        title.setText(savedTitle);
-                        body.setText(savedBody);
-                        applyingUndo = false;
-                        Drafts.clear(EditorActivity.this);
-                        finishEditing();
-                    }
-                });
-            }
-        });
-        if (canDictate()) a.add("הכתבה", new Runnable() { @Override public void run() { dictate(); } });
-        a.add("הקראת הפתק", new Runnable() { @Override public void run() { readAloud(); } });
-        a.add("שמירה ויציאה", new Runnable() { @Override public void run() { if (save(true)) finishEditing(); } });
-        a.add("רשימת סימון: פריט חדש", new Runnable() {
-            @Override public void run() { applyChecklist(Checklist.addItem(bodyText(), body.getSelectionStart())); }
-        });
-        if (Checklist.count(bodyText())[1] > 0) {
-            a.add("סימון / ביטול סימון בשורה", new Runnable() {
-                @Override public void run() { applyChecklist(Checklist.toggle(bodyText(), body.getSelectionStart())); }
-            });
-            if (Checklist.count(bodyText())[0] > 0) a.add("מחיקת הפריטים המסומנים", new Runnable() {
-                @Override public void run() {
-                    String t = Checklist.removeDone(bodyText());
-                    applyChecklist(new String[]{t, String.valueOf(Math.min(body.getSelectionStart(), t.length()))});
-                }
+        if (hasNote) {
+            a.add("העתקה", new Runnable() {
+                @Override public void run() { NoteActions.copy(EditorActivity.this, current()); }
             });
         }
-        a.add("מצב קריאה", new Runnable() { @Override public void run() { setReading(true); } });
+        final EditText pasteTo = getCurrentFocus() == title ? title : body;
+        a.add("הדבקה", new Runnable() {
+            @Override public void run() { pasteFromClipboard(pasteTo, 0); }
+        });
         if (hasNote) {
+            a.add("שיתוף", new Runnable() {
+                @Override public void run() { NoteActions.shareMenu(EditorActivity.this, current()); }
+            });
             final boolean pinned = note != null && note.pinned;
             a.add(pinned ? "ביטול הצמדה" : "הצמדה לראש הרשימה", new Runnable() {
                 @Override public void run() {
@@ -607,6 +674,20 @@ public final class EditorActivity extends BaseActivity {
                             toast("הועבר");
                         }
                     });
+                }
+            });
+        }
+        a.add("רשימת סימון: פריט חדש", new Runnable() {
+            @Override public void run() { applyChecklist(Checklist.addItem(bodyText(), body.getSelectionStart())); }
+        });
+        if (Checklist.count(bodyText())[1] > 0) {
+            a.add("סימון / ביטול סימון בשורה", new Runnable() {
+                @Override public void run() { applyChecklist(Checklist.toggle(bodyText(), body.getSelectionStart())); }
+            });
+            if (Checklist.count(bodyText())[0] > 0) a.add("מחיקת הפריטים המסומנים", new Runnable() {
+                @Override public void run() {
+                    String t = Checklist.removeDone(bodyText());
+                    applyChecklist(new String[]{t, String.valueOf(Math.min(body.getSelectionStart(), t.length()))});
                 }
             });
         }
@@ -701,7 +782,41 @@ public final class EditorActivity extends BaseActivity {
         if (req != REQ_DICTATE || res != RESULT_OK || data == null) return;
         java.util.ArrayList<String> r = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
         if (r == null || r.isEmpty() || r.get(0) == null || r.get(0).trim().length() == 0) return;
-        insertAtCursor(r.get(0).trim());
+        String t = Dictation.apply(r.get(0).trim());
+        if (t.trim().length() == 0 && t.indexOf('\n') < 0) return;
+        insertAtCursor(t);
+    }
+
+    /**
+     * הדבקה מהלוח במקום הסמן (כמו בשליחה קלה): באנדרואיד 10+ הלוח נקרא רק כשהחלון בפוקוס, ומיד אחרי סגירת
+     * התפריט הפוקוס עוד לא חזר - לכן ממתינים רגע ומנסים שוב לפני שמודיעים שאין מה להדביק. עובד גם ב-4.4.
+     */
+    void pasteFromClipboard(final EditText target, final int attempt) {
+        CharSequence t = NoteActions.clipText(this);
+        if (t == null || t.length() == 0) {
+            if (attempt < 2) {
+                handler.postDelayed(new Runnable() {
+                    @Override public void run() { if (!done) pasteFromClipboard(target, attempt + 1); }
+                }, 250);
+                return;
+            }
+            toast("אין טקסט בלוח");
+            return;
+        }
+        String text = t.toString();
+        if (target == title) text = text.replace('\n', ' ');
+        Editable ed = target.getText();
+        int s = Math.max(0, Math.min(target.getSelectionStart(), target.getSelectionEnd()));
+        int en = Math.max(s, Math.max(target.getSelectionStart(), target.getSelectionEnd()));
+        if (target == body && ed.length() - (en - s) + text.length() > Limits.MAX_CHARS) {
+            toast("הגעת למגבלה: " + Limits.MAX_CHARS + " תווים");
+            return;
+        }
+        undo.breakRun();
+        ed.replace(s, en, text);
+        target.requestFocus();
+        target.setSelection(Math.min(target.length(), s + text.length()));
+        toast("הודבק");
     }
 
     /** הוספת טקסט במקום הסמן בגוף, עם רווח אם צריך. */
@@ -710,7 +825,8 @@ public final class EditorActivity extends BaseActivity {
         Editable ed = body.getText();
         int s = Math.max(0, body.getSelectionStart()), en = Math.max(s, body.getSelectionEnd());
         String before = s > 0 ? String.valueOf(ed.charAt(s - 1)) : "";
-        String ins = (before.length() > 0 && !before.equals(" ") && !before.equals("\n") ? " " : "") + text;
+        boolean space = before.length() > 0 && !before.equals(" ") && !before.equals("\n") && !text.startsWith("\n");
+        String ins = (space ? " " : "") + text;
         if (ed.length() - (en - s) + ins.length() > Limits.MAX_CHARS) {
             toast("הגעת למגבלה: " + Limits.MAX_CHARS + " תווים");
             return;
